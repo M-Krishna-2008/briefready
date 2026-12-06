@@ -1,0 +1,19 @@
+{
+  "id": "04_content_writing",
+  "name": "Fintech Blog Content",
+  "text": "Need 10 SEO blog posts for our fintech app, tone should be clean and modern, kind of like NerdWallet. Write them soon please, as discussed on our intro call. I'll send topic ideas later.",
+  "expected_rules": {
+    "has_budget": false,
+    "has_deadline": false,
+    "has_audience": false,
+    "has_brand_ref": true,
+    "has_offchannel_ref": true,
+    "has_scope_conflict": false
+  },
+  "expected_key_findings": [
+    "stated deliverable: 10 SEO blog posts",
+    "brand reference: like NerdWallet",
+    "off-channel dependency: as discussed on our intro call",
+    "missing word count, target keywords, budget, deadline"
+  ]
+}

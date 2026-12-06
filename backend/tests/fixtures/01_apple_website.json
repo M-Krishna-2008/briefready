@@ -1,0 +1,21 @@
+{
+  "id": "01_apple_website",
+  "name": "Apple-like Website",
+  "text": "Need a modern website, like Apple but fun. Simple one page, with a blog and shop. Need it ASAP. As discussed on call.",
+  "expected_rules": {
+    "has_budget": false,
+    "has_deadline": false,
+    "has_audience": false,
+    "has_brand_ref": true,
+    "has_offchannel_ref": true,
+    "has_scope_conflict": true
+  },
+  "expected_key_findings": [
+    "subjective: modern, fun",
+    "brand reference: like Apple",
+    "contradiction: one page vs blog and shop",
+    "vague urgency: ASAP",
+    "unavailable context: As discussed on call",
+    "missing budget, audience, approver"
+  ]
+}

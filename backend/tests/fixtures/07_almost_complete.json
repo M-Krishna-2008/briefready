@@ -1,0 +1,20 @@
+{
+  "id": "07_almost_complete",
+  "name": "Almost Complete Webflow Brief",
+  "text": "We are BrightLeaf Accounting (B2B bookkeepers for US dental clinics). Deliverable: 5-page Webflow marketing site (Home, Services, Pricing, About, Contact with Calendly embed). Audience: dental practice owners with 2-10 chairs. Budget: $4,500 fixed (50% deposit, 50% on launch). Deadline: 2027-02-15. Approver: Maya Lin (Founder). Copy and headshots will be provided by Maya by 2027-01-10. Exclude ongoing SEO retainers.",
+  "expected_rules": {
+    "has_budget": true,
+    "has_deadline": true,
+    "has_audience": true,
+    "has_brand_ref": false,
+    "has_offchannel_ref": false,
+    "has_scope_conflict": false
+  },
+  "expected_key_findings": [
+    "stated deliverable: 5-page Webflow marketing site",
+    "stated audience: dental practice owners with 2-10 chairs",
+    "stated budget: $4,500 fixed",
+    "stated deadline: 2027-02-15",
+    "stated approver: Maya Lin (Founder)"
+  ]
+}

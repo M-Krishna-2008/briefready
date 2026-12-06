@@ -1,0 +1,19 @@
+{
+  "id": "03_marketing_campaign",
+  "name": "Product Launch Campaign",
+  "text": "We're launching our B2B SaaS analytics tool next month and need a high-converting launch campaign across LinkedIn, email, and landing pages. Target is enterprise teams and early adopters. Should feel premium and viral. Let's sync on pricing after you share the first draft.",
+  "expected_rules": {
+    "has_budget": true,
+    "has_deadline": false,
+    "has_audience": true,
+    "has_brand_ref": false,
+    "has_offchannel_ref": false,
+    "has_scope_conflict": false
+  },
+  "expected_key_findings": [
+    "subjective: premium, viral, high-converting",
+    "unconfirmed pricing: sync on pricing after first draft",
+    "missing concrete launch date",
+    "missing KPI / conversion targets and ad spend"
+  ]
+}

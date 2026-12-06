@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.netlify
+*.db
+*.sqlite
+*.sqlite3
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/.venv/
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store

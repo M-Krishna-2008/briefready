@@ -1,0 +1,19 @@
+{
+  "id": "06_extremely_short",
+  "name": "Extremely Short Request",
+  "text": "Need a brand refresh ASAP.",
+  "expected_rules": {
+    "has_budget": false,
+    "has_deadline": false,
+    "has_audience": false,
+    "has_brand_ref": false,
+    "has_offchannel_ref": false,
+    "has_scope_conflict": false
+  },
+  "expected_key_findings": [
+    "extremely brief input",
+    "vague deliverable: brand refresh",
+    "urgency without date: ASAP",
+    "missing budget, audience, scope, approver"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "02_logo_job",
+  "name": "Startup Logo & Brand",
+  "text": "Hey! Looking for a fresh, minimalist logo for my new AI coffee startup. Something like Stripe meets Blue Bottle. Make it pop! Need all files by next week so we can print packaging. Budget isn't huge, let's keep it lean.",
+  "expected_rules": {
+    "has_budget": true,
+    "has_deadline": false,
+    "has_audience": false,
+    "has_brand_ref": true,
+    "has_offchannel_ref": false,
+    "has_scope_conflict": false
+  },
+  "expected_key_findings": [
+    "subjective: fresh, minimalist, pop",
+    "brand reference: like Stripe",
+    "vague budget: keep it lean",
+    "vague timeline: by next week without exact date",
+    "missing print specs and file formats"
+  ]
+}

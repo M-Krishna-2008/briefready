@@ -1,0 +1,18 @@
+{
+  "id": "05_contradictory",
+  "name": "Contradictory Portal vs Brochure",
+  "text": "Build a luxury B2B SaaS client portal with custom SSO, live billing analytics, and mobile app, but keep it super simple like a static 3-section brochure site. Must launch by 2026-12-20 on a $500 fixed budget.",
+  "expected_rules": {
+    "has_budget": true,
+    "has_deadline": true,
+    "has_audience": true,
+    "has_brand_ref": false,
+    "has_offchannel_ref": false,
+    "has_scope_conflict": true
+  },
+  "expected_key_findings": [
+    "contradiction: custom SSO + portal + mobile app vs static 3-section brochure site",
+    "scope/budget mismatch: $500 fixed budget vs full SaaS portal and mobile app",
+    "stated deadline: 2026-12-20"
+  ]
+}
