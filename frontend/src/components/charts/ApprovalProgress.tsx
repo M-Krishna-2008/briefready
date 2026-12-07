@@ -1,5 +1,10 @@
 import React from "react";
 import type { Finding } from "../../types";
+import {
+  normalizeStatus,
+  resolveLabelKey,
+  safeArray,
+} from "../../utils/evidenceMap";
 import { StackedBar } from "./StackedBar";
 
 interface ApprovalProgressProps {
@@ -9,14 +14,15 @@ interface ApprovalProgressProps {
 export const ApprovalProgress: React.FC<ApprovalProgressProps> = ({
   findings,
 }) => {
-  const ledgerItems = findings.filter(
-    (f) => f.label === "ASSUMED" || f.label === "SUGGESTED_CONFIRM"
-  );
+  const ledgerItems = safeArray(findings).filter((f) => {
+    const lbl = resolveLabelKey(f?.label);
+    return lbl === "ASSUMED" || lbl === "SUGGESTED_CONFIRM";
+  });
 
-  const pending = ledgerItems.filter((f) => f.status === "pending").length;
-  const accepted = ledgerItems.filter((f) => f.status === "accepted").length;
-  const edited = ledgerItems.filter((f) => f.status === "edited").length;
-  const rejected = ledgerItems.filter((f) => f.status === "rejected").length;
+  const pending = ledgerItems.filter((f) => normalizeStatus(f?.status) === "pending").length;
+  const accepted = ledgerItems.filter((f) => normalizeStatus(f?.status) === "accepted").length;
+  const edited = ledgerItems.filter((f) => normalizeStatus(f?.status) === "edited").length;
+  const rejected = ledgerItems.filter((f) => normalizeStatus(f?.status) === "rejected").length;
   const decided = accepted + edited + rejected;
 
   return (

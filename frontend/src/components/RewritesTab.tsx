@@ -2,7 +2,11 @@ import React from "react";
 import { ArrowRight } from "lucide-react";
 import { clsx } from "clsx";
 import type { Rewrite } from "../types";
-import { normalizeQuoteForSearch } from "../utils/evidenceMap";
+import {
+  normalizeQuoteForSearch,
+  safeArray,
+  safeStr,
+} from "../utils/evidenceMap";
 
 interface RewritesTabProps {
   rewrites: Rewrite[];
@@ -15,7 +19,9 @@ export const RewritesTab: React.FC<RewritesTabProps> = ({
   selectedQuote,
   onSelectQuote,
 }) => {
-  if (rewrites.length === 0) {
+  const safeRewrites = safeArray(rewrites);
+
+  if (safeRewrites.length === 0) {
     return (
       <div className="panel border-dashed p-6 text-center font-mono text-xs text-[var(--muted-text)]">
         No vague phrases required rewriting for this request.
@@ -23,38 +29,45 @@ export const RewritesTab: React.FC<RewritesTabProps> = ({
     );
   }
 
+  const normSelected = normalizeQuoteForSearch(selectedQuote);
+
   return (
     <div className="space-y-2.5">
       <p className="font-mono text-[11px] text-[var(--muted-text)]">
         Faithful translations from vague client wording into testable statements without adding scope. Click any row to link evidence.
       </p>
 
-      {rewrites.map((rw) => {
-        const isHighlighted =
-          Boolean(selectedQuote) &&
-          normalizeQuoteForSearch(selectedQuote!) ===
-            normalizeQuoteForSearch(rw.original_phrase);
+      {safeRewrites.map((rw, idx) => {
+        const id = safeStr(rw?.id, `rw_${idx + 1}`);
+        const orig = safeStr(rw?.original_phrase);
+        const clear = safeStr(rw?.clear_text);
+        const normOrig = normalizeQuoteForSearch(orig);
+        const hasQuote = Boolean(normOrig);
+        const isHighlighted = Boolean(normSelected) && normSelected === normOrig;
 
         return (
           <div
-            key={rw.id}
-            data-evidence-source={`rewrite:${rw.id}`}
+            key={id}
+            data-evidence-source={`rewrite:${id}`}
             data-evidence-selected={isHighlighted ? "true" : undefined}
             onClick={() =>
-              onSelectQuote(
-                isHighlighted ? null : rw.original_phrase,
-                isHighlighted ? null : `rewrite:${rw.id}`
-              )
+              hasQuote
+                ? onSelectQuote(
+                    isHighlighted ? null : orig,
+                    isHighlighted ? null : `rewrite:${id}`
+                  )
+                : undefined
             }
             className={clsx(
-              "panel cursor-pointer p-3 transition-colors hover:border-[var(--muted)]",
+              "panel p-3 transition-colors",
+              hasQuote && "cursor-pointer hover:border-[var(--muted)]",
               isHighlighted && "border-[var(--accent)] bg-[var(--surface-2)]"
             )}
           >
             <div className="mb-2 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--muted-text)]">
-              <span>REWRITE // {rw.id.toUpperCase()}</span>
+              <span>REWRITE // {id.toUpperCase()}</span>
               <span className="tabular-nums text-[var(--text)]">
-                {rw.original_phrase.length} chars -&gt; {rw.clear_text.length} chars
+                {orig.length} chars -&gt; {clear.length} chars
               </span>
             </div>
 
@@ -64,7 +77,7 @@ export const RewritesTab: React.FC<RewritesTabProps> = ({
                   ORIGINAL PHRASE
                 </div>
                 <p className="font-mono text-xs leading-relaxed text-[#ff5c5c] line-through">
-                  &ldquo;{rw.original_phrase}&rdquo;
+                  {orig ? `“${orig}”` : "—"}
                 </p>
               </div>
 
@@ -74,7 +87,7 @@ export const RewritesTab: React.FC<RewritesTabProps> = ({
                   CLEAR WORDING
                 </div>
                 <p className="font-mono text-xs leading-relaxed text-[#3ddc84]">
-                  {rw.clear_text}
+                  {clear || "—"}
                 </p>
               </div>
             </div>

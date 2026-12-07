@@ -1,6 +1,14 @@
 import React from "react";
 import { clsx } from "clsx";
 import type { AnalyzeResponse, Brief, HealthResponse, ReadinessBand } from "../types";
+import {
+  normalizeStatus,
+  resolveBandKey,
+  resolveLabelKey,
+  safeArray,
+  safeNum,
+  safeStr,
+} from "../utils/evidenceMap";
 
 interface StatusBarProps {
   page: "input" | "analysis" | "brief" | "history";
@@ -19,6 +27,11 @@ const BAND_TEXT: Record<ReadinessBand, string> = {
   Ready: "text-[#3ddc84]",
 };
 
+function getBandTextClass(band: unknown): string {
+  const key = resolveBandKey(band);
+  return key ? BAND_TEXT[key] : "text-[var(--muted-text)]";
+}
+
 export const StatusBar: React.FC<StatusBarProps> = ({
   page,
   health,
@@ -31,18 +44,27 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   const modelLabel = analysisData
     ? analysisData.mock_used
       ? "MOCK"
-      : analysisData.model_used
+      : safeStr(analysisData.model_used, "LIVE")
     : health
       ? health.mock_ai
         ? "MOCK"
-        : health.model
+        : safeStr(health.model, "LIVE")
       : "CONNECTING";
 
   const pendingApprovals = analysisData
-    ? analysisData.analysis.findings.filter(
-        (f) => f.label === "SUGGESTED_CONFIRM" && f.status === "pending"
+    ? safeArray(analysisData?.analysis?.findings).filter(
+        (f) =>
+          resolveLabelKey(f?.label) === "SUGGESTED_CONFIRM" &&
+          normalizeStatus(f?.status) === "pending"
       ).length
     : null;
+
+  const readinessScore = analysisData
+    ? Math.max(0, Math.min(100, safeNum(analysisData?.readiness?.score, 0)))
+    : 0;
+  const readinessBand = analysisData
+    ? safeStr(analysisData?.readiness?.band).trim() || "UNKNOWN"
+    : "";
 
   return (
     <footer
@@ -53,7 +75,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[var(--text)]">
             <span aria-hidden="true" className="h-1.5 w-1.5 bg-[var(--accent)]" />
-            VIEW:{page.toUpperCase()}
+            VIEW:{safeStr(page, "input").toUpperCase()}
           </span>
 
           <span aria-hidden="true" className="text-[var(--rule)]">|</span>
@@ -88,8 +110,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <>
               <span className="shrink-0">
                 SCORE:{" "}
-                <span className={clsx("font-semibold", BAND_TEXT[analysisData.readiness.band])}>
-                  {analysisData.readiness.score}/100 ({analysisData.readiness.band.toUpperCase()})
+                <span className={clsx("font-semibold", getBandTextClass(readinessBand))}>
+                  {readinessScore}/100 ({readinessBand.toUpperCase()})
                 </span>
               </span>
 
@@ -115,7 +137,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <>
               <span aria-hidden="true" className="hidden text-[var(--rule)] md:inline">|</span>
               <span className="hidden shrink-0 md:inline">
-                ID: <span className="text-[var(--text)]">{briefData.brief_id}</span>{" "}
+                ID: <span className="text-[var(--text)]">{safeStr(briefData.brief_id)}</span>{" "}
                 <span className={briefDirty ? "text-[#ffb454]" : "text-[#3ddc84]"}>
                   {briefDirty ? "[UNSAVED]" : "[SAVED]"}
                 </span>

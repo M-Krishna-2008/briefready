@@ -10,10 +10,17 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import type { Brief, BriefItem, BriefSection, FindingLabel } from "../types";
-import { LABEL_COLOR_MAP } from "../utils/evidenceMap";
-import { LABEL_META, LABEL_ORDER } from "./charts/chartColors";
+import {
+  getLabelColor,
+  resolveLabelKey,
+  safeArray,
+  safeNum,
+  safeStr,
+} from "../utils/evidenceMap";
+import { getLabelMeta, LABEL_ORDER } from "./charts/chartColors";
 import { SectionCompleteness } from "./charts/SectionCompleteness";
 import { StackedBar } from "./charts/StackedBar";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { LabelBadge } from "./ui/LabelBadge";
 import { MagneticButton } from "./ui/MagneticButton";
 
@@ -28,18 +35,22 @@ interface BriefEditorPageProps {
 }
 
 function briefToMarkdown(title: string, sections: BriefSection[]): string {
-  const lines: string[] = [`# ${title}`, ""];
-  for (const section of sections) {
-    lines.push(`## ${section.number}. ${section.title}`);
-    if (section.items.length === 0) {
+  const safeTitle = safeStr(title, "Project Brief");
+  const lines: string[] = [`# ${safeTitle}`, ""];
+  for (const section of safeArray(sections)) {
+    const secItems = safeArray(section?.items);
+    lines.push(`## ${safeNum(section?.number, 1)}. ${safeStr(section?.title, "Section")}`);
+    if (secItems.length === 0) {
       lines.push(
-        section.key === "budget"
+        section?.key === "budget"
           ? "_Not provided by client._"
           : "_None recorded._"
       );
     } else {
-      for (const item of section.items) {
-        lines.push(`- **[${item.label}]** ${item.text}`);
+      for (const item of secItems) {
+        lines.push(
+          `- **[${safeStr(item?.label, "UNKNOWN")}]** ${safeStr(item?.text)}`
+        );
       }
     }
     lines.push("");
@@ -56,8 +67,8 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
   pdfUrl,
   onDirtyChange,
 }) => {
-  const [title, setTitle] = useState(brief.title);
-  const [sections, setSections] = useState<BriefSection[]>(brief.sections);
+  const [title, setTitle] = useState(safeStr(brief?.title, "Project Brief"));
+  const [sections, setSections] = useState<BriefSection[]>(safeArray(brief?.sections));
   const [dirty, setDirty] = useState(false);
   const [copied, setCopied] = useState(false);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -162,13 +173,18 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
     el?.scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth" });
   }
 
-  const allItems = sections.flatMap((s) => s.items);
-  const labelSegments = LABEL_ORDER.map((lbl) => ({
-    key: lbl,
-    label: LABEL_META[lbl].short,
-    count: allItems.filter((item) => item.label === lbl).length,
-    color: LABEL_META[lbl].color,
-  }));
+  const allItems = sections.flatMap((s) => safeArray(s?.items));
+  const labelSegments = LABEL_ORDER.map((lbl) => {
+    const meta = getLabelMeta(lbl);
+    return {
+      key: lbl,
+      label: meta.short,
+      count: allItems.filter(
+        (item) => (resolveLabelKey(item?.label) ?? "UNKNOWN") === lbl
+      ).length,
+      color: meta.color,
+    };
+  });
 
   return (
     <div className="space-y-4">
@@ -242,10 +258,12 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
             <span>CLICK BAR TO JUMP</span>
           </div>
           <div className="p-3">
-            <SectionCompleteness
-              sections={sections}
-              onSelectSection={scrollToSection}
-            />
+            <ErrorBoundary panelName="SECTION COMPLETENESS" resetKey={brief?.brief_id}>
+              <SectionCompleteness
+                sections={sections}
+                onSelectSection={scrollToSection}
+              />
+            </ErrorBoundary>
           </div>
         </div>
 
@@ -255,11 +273,13 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
             <span className="tabular-nums">{allItems.length} ITEMS</span>
           </div>
           <div className="p-3">
-            <StackedBar
-              segments={labelSegments}
-              ariaLabel={`Brief items by label: ${labelSegments.map((s) => `${s.label} ${s.count}`).join(", ")}`}
-              emptyText="No items across sections."
-            />
+            <ErrorBoundary panelName="BRIEF PROVENANCE MIX" resetKey={brief?.brief_id}>
+              <StackedBar
+                segments={labelSegments}
+                ariaLabel={`Brief items by label: ${labelSegments.map((s) => `${s.label} ${s.count}`).join(", ")}`}
+                emptyText="No items across sections."
+              />
+            </ErrorBoundary>
           </div>
         </div>
       </div>
@@ -275,14 +295,16 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
             </div>
 
             <nav aria-label="Brief section outline" className="divide-y divide-[var(--rule)]">
-              {sections.map((sec) => {
-                const count = sec.items.length;
-                const secNum = String(sec.number).padStart(2, "0");
+              {sections.map((sec, sIdx) => {
+                const secItems = safeArray(sec?.items);
+                const count = secItems.length;
+                const secNum = String(safeNum(sec?.number, sIdx + 1)).padStart(2, "0");
+                const secKey = safeStr(sec?.key, `sec_${sIdx}`);
                 return (
                   <button
-                    key={sec.key}
+                    key={secKey}
                     type="button"
-                    onClick={() => scrollToSection(sec.key)}
+                    onClick={() => scrollToSection(secKey)}
                     className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3 py-1.5 text-left font-mono text-[11px] transition-colors hover:bg-[var(--surface-2)]"
                   >
                     <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -295,7 +317,7 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
                         {secNum}
                       </span>
                       <span className="truncate text-[var(--text)]">
-                        {sec.title}
+                        {safeStr(sec?.title, "Section")}
                       </span>
                     </span>
 
@@ -307,14 +329,16 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
                       >
                         {count > 0 &&
                           LABEL_ORDER.map((lbl) => {
-                            const c = sec.items.filter((i) => i.label === lbl).length;
+                            const c = secItems.filter(
+                              (i) => (resolveLabelKey(i?.label) ?? "UNKNOWN") === lbl
+                            ).length;
                             if (c === 0) return null;
                             return (
                               <span
                                 key={lbl}
                                 style={{
                                   width: `${(c / count) * 100}%`,
-                                  backgroundColor: LABEL_META[lbl].color,
+                                  backgroundColor: getLabelMeta(lbl).color,
                                 }}
                                 className="h-full"
                               />
@@ -344,8 +368,8 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
           {/* Document Header + Title Input */}
           <div className="panel p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-[var(--muted-text)]">
-              <span>STRUCTURED PROJECT BRIEF // {brief.brief_id}</span>
-              <span>UPDATED {brief.updated_at.slice(0, 10)}</span>
+              <span>STRUCTURED PROJECT BRIEF // {safeStr(brief?.brief_id)}</span>
+              <span>UPDATED {safeStr(brief?.updated_at).slice(0, 10) || "—"}</span>
             </div>
 
             <label htmlFor="brief-title-input" className="sr-only">
@@ -367,9 +391,11 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
           </div>
 
           {/* 13 Sections */}
-          {sections.map((section) => {
-            const secNum = String(section.number).padStart(2, "0");
-            const headerTitle = `${secNum} // ${section.title.toUpperCase()}`;
+          {sections.map((section, sIdx) => {
+            const secNum = String(safeNum(section?.number, sIdx + 1)).padStart(2, "0");
+            const secTitle = safeStr(section?.title, "Section");
+            const headerTitle = `${secNum} // ${secTitle.toUpperCase()}`;
+            const secItems = safeArray(section?.items);
 
             return (
               <section
@@ -405,7 +431,7 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
                 </div>
 
                 <div className="space-y-2 p-3">
-                  {section.items.length === 0 ? (
+                  {secItems.length === 0 ? (
                     <p className="border border-dashed border-[var(--rule)] bg-[var(--bg)] px-3 py-2.5 font-mono text-xs text-[var(--muted-text)]">
                       {section.key === "budget"
                         ? "Not provided by client — omitted until confirmed."
@@ -413,22 +439,24 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
                     </p>
                   ) : (
                     <ul className="space-y-1.5">
-                      {section.items.map((item) => {
-                        const isEditing = editingItemId === item.id;
-                        const borderColor = LABEL_COLOR_MAP[item.label];
+                      {secItems.map((item, iIdx) => {
+                        const itemId = safeStr(item?.id, `item_${iIdx}`);
+                        const itemText = safeStr(item?.text);
+                        const isEditing = editingItemId === itemId;
+                        const borderColor = getLabelColor(item?.label);
 
                         return (
                           <li
-                            key={item.id}
+                            key={itemId}
                             style={{ borderLeft: `3px solid ${borderColor}` }}
                             className="group flex flex-col gap-1.5 border border-[var(--rule)] bg-[var(--bg)] p-2.5 transition-colors hover:border-[var(--muted)] sm:flex-row sm:items-start sm:gap-2.5"
                           >
                             <div className="flex items-center justify-between gap-2 sm:mt-1 sm:block sm:shrink-0">
-                              <LabelBadge label={item.label} />
+                              <LabelBadge label={item?.label} />
                               {!isEditing && (
                                 <button
                                   type="button"
-                                  onClick={() => removeItem(section.key, item.id)}
+                                  onClick={() => removeItem(section.key, itemId)}
                                   aria-label="Remove item"
                                   className="touch-reveal-action flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[2px] border border-transparent text-[var(--muted-text)] transition-colors hover:border-[#ff5c5c] hover:bg-[#ff5c5c]/10 hover:text-[#ff5c5c] sm:hidden"
                                 >
@@ -440,8 +468,8 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
                             {isEditing ? (
                               <div className="min-w-0 flex-1 space-y-2">
                                 <textarea
-                                  id={`edit-item-${item.id}`}
-                                  name={`edit-item-${item.id}`}
+                                  id={`edit-item-${itemId}`}
+                                  name={`edit-item-${itemId}`}
                                   aria-label="Edit brief item text"
                                   rows={2}
                                   value={draftItemText}
@@ -456,11 +484,11 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
                                     onClick={() =>
                                       updateItem(
                                         section.key,
-                                        item.id,
+                                        itemId,
                                         draftItemText
                                       )
                                     }
-                                    className="inline-flex min-h-[40px] items-center rounded-[2px] border border-[var(--accent)] bg-[var(--accent)] px-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--bg)]"
+                                    className="inline-flex min-h-[40px] items-center rounded-[2px] border border-[var(--accent)] bg-[var(--accent)] px-3 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--bg)] sm:text-[11px]"
                                   >
                                     APPLY
                                   </button>
@@ -478,20 +506,20 @@ export const BriefEditorPage: React.FC<BriefEditorPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setEditingItemId(item.id);
-                                    setDraftItemText(item.text);
+                                    setEditingItemId(itemId);
+                                    setDraftItemText(itemText);
                                   }}
                                   className={clsx(
                                     "min-h-[40px] min-w-0 flex-1 py-0.5 text-left text-xs leading-relaxed text-[var(--text)] hover:text-white sm:py-1",
-                                    item.text.length > 140 ? "font-prose text-sm" : "font-mono"
+                                    itemText.length > 140 ? "font-prose text-sm" : "font-mono"
                                   )}
                                   title="Click to edit"
                                 >
-                                  {item.text}
+                                  {itemText}
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => removeItem(section.key, item.id)}
+                                  onClick={() => removeItem(section.key, itemId)}
                                   aria-label="Remove item"
                                   className="touch-reveal-action hidden min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-[2px] border border-transparent text-[var(--muted-text)] transition-colors hover:border-[#ff5c5c] hover:bg-[#ff5c5c]/10 hover:text-[#ff5c5c] sm:flex"
                                 >

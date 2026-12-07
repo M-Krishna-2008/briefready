@@ -23,6 +23,7 @@ import { Navbar } from "./components/Navbar";
 import { StatusBar } from "./components/StatusBar";
 import { AmbientBackdrop } from "./components/ui/AmbientBackdrop";
 import { CursorGlow } from "./components/ui/CursorGlow";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { ScrollProgressBar } from "./components/ui/ScrollProgressBar";
 import { ToastContainer, type ToastMessage } from "./components/ui/Toast";
 import type {
@@ -342,89 +343,94 @@ export function App() {
           onScrollToSection={handleScrollToSection}
         />
 
-        {page === "input" && (
-          <motion.div
-            key="page-input"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.14 }}
-          >
-            <LandingPage
-              inputText={inputText}
-              loading={loading}
-              error={error}
-              onChangeInput={setInputText}
-              onClearError={() => setError(null)}
-              onSubmitAnalyze={handleAnalyze}
-            />
-          </motion.div>
-        )}
+        <ErrorBoundary
+          panelName={`PAGE // ${page.toUpperCase()}`}
+          resetKey={`${page}:${analysisData?.analysis_id ?? ""}:${briefData?.brief_id ?? ""}`}
+        >
+          {page === "input" && (
+            <motion.div
+              key="page-input"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.14 }}
+            >
+              <LandingPage
+                inputText={inputText}
+                loading={loading}
+                error={error}
+                onChangeInput={setInputText}
+                onClearError={() => setError(null)}
+                onSubmitAnalyze={handleAnalyze}
+              />
+            </motion.div>
+          )}
 
-        {page === "analysis" && analysisData && (
-          <motion.main
-            key="page-analysis"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.14 }}
-            className="mx-auto max-w-[1440px] px-3 py-5 sm:px-4"
-          >
-            <AnalysisWorkspace
-              analysisData={analysisData}
-              selectedQuote={selectedQuote}
-              activeTab={activeTab}
-              busyFindingId={busyFindingId}
-              busyContradictionId={busyContradictionId}
-              buildingBrief={buildingBrief}
-              onSelectQuote={setSelectedQuote}
-              onChangeTab={setActiveTab}
-              onFindingAction={handleFindingAction}
-              onToggleContradiction={handleToggleContradiction}
-              onBuildBrief={handleBuildBrief}
-            />
-          </motion.main>
-        )}
+          {page === "analysis" && analysisData && (
+            <motion.main
+              key="page-analysis"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.14 }}
+              className="mx-auto max-w-[1440px] px-3 py-5 sm:px-4"
+            >
+              <AnalysisWorkspace
+                analysisData={analysisData}
+                selectedQuote={selectedQuote}
+                activeTab={activeTab}
+                busyFindingId={busyFindingId}
+                busyContradictionId={busyContradictionId}
+                buildingBrief={buildingBrief}
+                onSelectQuote={setSelectedQuote}
+                onChangeTab={setActiveTab}
+                onFindingAction={handleFindingAction}
+                onToggleContradiction={handleToggleContradiction}
+                onBuildBrief={handleBuildBrief}
+              />
+            </motion.main>
+          )}
 
-        {page === "brief" && briefData && (
-          <motion.main
-            key="page-brief"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.14 }}
-            className="mx-auto max-w-[1440px] px-3 py-5 sm:px-4"
-          >
-            <BriefEditorPage
-              key={briefData.brief_id}
-              brief={briefData}
-              saving={savingBrief}
-              onSave={handleSaveBrief}
-              onBackToAnalysis={() => {
-                setPage("analysis");
-                scrollToTopImmediate();
-              }}
-              onToast={pushToast}
-              pdfUrl={getBriefPdfUrl(briefData.brief_id)}
-              onDirtyChange={setBriefDirty}
-            />
-          </motion.main>
-        )}
+          {page === "brief" && briefData && (
+            <motion.main
+              key="page-brief"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.14 }}
+              className="mx-auto max-w-[1440px] px-3 py-5 sm:px-4"
+            >
+              <BriefEditorPage
+                key={briefData.brief_id}
+                brief={briefData}
+                saving={savingBrief}
+                onSave={handleSaveBrief}
+                onBackToAnalysis={() => {
+                  setPage("analysis");
+                  scrollToTopImmediate();
+                }}
+                onToast={pushToast}
+                pdfUrl={getBriefPdfUrl(briefData.brief_id)}
+                onDirtyChange={setBriefDirty}
+              />
+            </motion.main>
+          )}
 
-        {page === "history" && (
-          <motion.main
-            key="page-history"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.14 }}
-            className="mx-auto max-w-[1440px] px-3 py-5 sm:px-4"
-          >
-            <HistoryPage
-              items={historyItems}
-              loading={historyLoading}
-              onOpenAnalysis={handleOpenAnalysisFromHistory}
-              onOpenBrief={handleOpenBriefFromHistory}
-              onNewRequest={() => handleScrollToSection("live-demo")}
-            />
-          </motion.main>
-        )}
+          {page === "history" && (
+            <motion.main
+              key="page-history"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.14 }}
+              className="mx-auto max-w-[1440px] px-3 py-5 sm:px-4"
+            >
+              <HistoryPage
+                items={historyItems}
+                loading={historyLoading}
+                onOpenAnalysis={handleOpenAnalysisFromHistory}
+                onOpenBrief={handleOpenBriefFromHistory}
+                onNewRequest={() => handleScrollToSection("live-demo")}
+              />
+            </motion.main>
+          )}
+        </ErrorBoundary>
 
         <ToastContainer
           toasts={toasts}
@@ -433,15 +439,17 @@ export function App() {
           }
         />
 
-        <StatusBar
-          page={page}
-          health={health}
-          analysisData={analysisData}
-          briefData={briefData}
-          briefDirty={briefDirty}
-          inputCharCount={inputText.length}
-          maxChars={MAX_CHARS}
-        />
+        <ErrorBoundary panelName="STATUS BAR">
+          <StatusBar
+            page={page}
+            health={health}
+            analysisData={analysisData}
+            briefData={briefData}
+            briefDirty={briefDirty}
+            inputCharCount={inputText.length}
+            maxChars={MAX_CHARS}
+          />
+        </ErrorBoundary>
       </div>
     </MotionConfig>
   );

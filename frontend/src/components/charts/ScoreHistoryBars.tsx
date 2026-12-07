@@ -1,6 +1,7 @@
 import React from "react";
 import type { HistoryItem } from "../../types";
-import { BAND_COLOR } from "./chartColors";
+import { safeArray, safeNum, safeStr } from "../../utils/evidenceMap";
+import { getBandColor } from "./chartColors";
 
 interface ScoreHistoryBarsProps {
   items: HistoryItem[];
@@ -11,7 +12,9 @@ export const ScoreHistoryBars: React.FC<ScoreHistoryBarsProps> = ({
   items,
   onOpenAnalysis,
 }) => {
-  if (items.length === 0) {
+  const safeItems = safeArray(items);
+
+  if (safeItems.length === 0) {
     return (
       <div
         aria-label="Score history chart: no saved analyses"
@@ -23,8 +26,8 @@ export const ScoreHistoryBars: React.FC<ScoreHistoryBarsProps> = ({
   }
 
   // Sort oldest -> newest chronologically
-  const ordered = [...items].sort((a, b) =>
-    a.created_at.localeCompare(b.created_at)
+  const ordered = [...safeItems].sort((a, b) =>
+    safeStr(a?.created_at).localeCompare(safeStr(b?.created_at))
   );
 
   const slotW = 36;
@@ -75,18 +78,21 @@ export const ScoreHistoryBars: React.FC<ScoreHistoryBarsProps> = ({
         })}
 
         {ordered.map((item, idx) => {
-          const score = Math.max(0, Math.min(100, item.score));
+          const score = Math.max(0, Math.min(100, safeNum(item?.score, 0)));
           const barH = Math.max(2, (score / 100) * chartH);
           const cx = padL + idx * slotW + slotW / 2;
           const bx = cx - barW / 2;
           const by = padT + chartH - barH;
-          const color = BAND_COLOR[item.band];
+          const bandLabel = safeStr(item?.band, "Unknown");
+          const color = getBandColor(item?.band);
+          const id = safeStr(item?.analysis_id, `row_${idx}`);
+          const summary = safeStr(item?.project_summary);
 
           return (
             <g
-              key={item.analysis_id}
+              key={id}
               className={onOpenAnalysis ? "cursor-pointer" : undefined}
-              onClick={() => onOpenAnalysis?.(item.analysis_id)}
+              onClick={() => item?.analysis_id && onOpenAnalysis?.(item.analysis_id)}
             >
               <rect
                 x={bx}
@@ -115,9 +121,9 @@ export const ScoreHistoryBars: React.FC<ScoreHistoryBarsProps> = ({
                 fontSize="8"
                 fontFamily="JetBrains Mono, monospace"
               >
-                #{idx + 1}
+                {`#${idx + 1}`}
               </text>
-              <title>{`#${idx + 1} · ${score}/100 (${item.band}) · ${item.project_summary}`}</title>
+              <title>{`#${idx + 1} · ${score}/100 (${bandLabel}) · ${summary}`}</title>
             </g>
           );
         })}

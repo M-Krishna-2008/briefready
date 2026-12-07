@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { clsx } from "clsx";
+import { safeStr } from "../utils/evidenceMap";
 
 const STEPS = [
   { key: "READ", label: "Reading", detail: "Sanitizing control chars and normalizing line boundaries" },
@@ -27,7 +28,7 @@ export const AnalysisProgress: React.FC<{
   }, [isFinishing]);
 
   const progressPct = Math.round(((activeIndex + 1) / STEPS.length) * 100);
-  const trimmedPreview = previewText.trim();
+  const trimmedPreview = safeStr(previewText).trim();
   const excerpt =
     trimmedPreview.length > 180
       ? trimmedPreview.slice(0, 177) + "..."

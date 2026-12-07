@@ -4,6 +4,8 @@ import type { AnalysisResult } from "../types";
 import {
   buildEvidenceSpans,
   normalizeQuoteForSearch,
+  safeArray,
+  safeStr,
   type EvidenceSpan,
 } from "../utils/evidenceMap";
 import { QuoteMinimap } from "./charts/QuoteMinimap";
@@ -24,16 +26,17 @@ interface LineEntry {
 }
 
 function splitLinesWithOffsets(text: string): LineEntry[] {
+  const safeText = safeStr(text);
   const lines: LineEntry[] = [];
   let start = 0;
   let lineNumber = 1;
-  for (let i = 0; i <= text.length; i++) {
-    if (i === text.length || text[i] === "\n") {
+  for (let i = 0; i <= safeText.length; i++) {
+    if (i === safeText.length || safeText[i] === "\n") {
       lines.push({
         lineNumber,
         start,
         end: i,
-        text: text.slice(start, i),
+        text: safeText.slice(start, i),
       });
       start = i + 1;
       lineNumber += 1;
@@ -60,9 +63,7 @@ function renderLineSegments(
     return line.text;
   }
 
-  const normActive = highlightedQuote
-    ? normalizeQuoteForSearch(highlightedQuote)
-    : null;
+  const normActive = normalizeQuoteForSearch(highlightedQuote);
 
   const boundaries = new Set<number>([line.start, line.end]);
   for (const s of intersecting) {
@@ -99,6 +100,14 @@ function renderLineSegments(
     const isAnchorTarget = isActive && !markedFirstActive;
     if (isAnchorTarget) markedFirstActive = true;
 
+    const color = safeStr(primary.color, "#83958b") || "#83958b";
+    const bgHighlight = color.startsWith("#")
+      ? `${color}26`
+      : "rgba(131, 149, 139, 0.16)";
+    const quoteText = safeStr(primary.quote);
+    const quotePreview =
+      quoteText.length > 160 ? quoteText.slice(0, 157) + "..." : quoteText;
+
     nodes.push(
       <mark
         key={`${segStart}-${primary.key}`}
@@ -111,16 +120,16 @@ function renderLineSegments(
           )
         }
         style={{
-          borderBottom: `2px solid ${primary.color}`,
-          backgroundColor: isActive ? `${primary.color}26` : "transparent",
-          outline: isActive ? `1px solid ${primary.color}` : "none",
+          borderBottom: `2px solid ${color}`,
+          backgroundColor: isActive ? bgHighlight : "transparent",
+          outline: isActive ? `1px solid ${color}` : "none",
           color: isActive ? "#ffffff" : "inherit",
         }}
         className={clsx(
           "rounded-[1px] px-[1px] transition-colors",
           onSelectQuote && "cursor-pointer"
         )}
-        title={`[${primary.tag}] "${primary.quote}"`}
+        title={`[${safeStr(primary.tag, "EVIDENCE")}] "${quotePreview}"`}
       >
         {segText}
       </mark>
@@ -138,11 +147,18 @@ export const OriginalRequestCard: React.FC<OriginalRequestCardProps> = ({
   onSelectQuote,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const spans = analysis ? buildEvidenceSpans(originalText, analysis) : [];
-  const lines = splitLinesWithOffsets(originalText);
+  const safeText = safeStr(originalText);
+  const safeHints = safeArray(ruleHints);
+  const safeHighlight =
+    typeof highlightedQuote === "string" && highlightedQuote.trim()
+      ? highlightedQuote
+      : null;
+
+  const spans = analysis ? buildEvidenceSpans(safeText, analysis) : [];
+  const lines = splitLinesWithOffsets(safeText);
 
   useEffect(() => {
-    if (!highlightedQuote || !containerRef.current) return;
+    if (!safeHighlight || !containerRef.current) return;
     const target = containerRef.current.querySelector<HTMLElement>(
       '[data-evidence-active="true"]'
     );
@@ -154,7 +170,7 @@ export const OriginalRequestCard: React.FC<OriginalRequestCardProps> = ({
       behavior: prefersReduced ? "auto" : "smooth",
       block: "nearest",
     });
-  }, [highlightedQuote]);
+  }, [safeHighlight]);
 
   return (
     <div className="space-y-3 lg:sticky lg:top-[56px]">
@@ -162,7 +178,7 @@ export const OriginalRequestCard: React.FC<OriginalRequestCardProps> = ({
         <div className="panel-header">
           <span>01 // VERBATIM EVIDENCE ({lines.length} LINES)</span>
           <div className="flex items-center gap-2">
-            {highlightedQuote && (
+            {safeHighlight && (
               <>
                 <span className="rounded-[2px] border border-[var(--accent)]/50 bg-[#3ddc84]/10 px-1.5 py-0.5 text-[10px] text-[var(--accent)]">
                   LINKED
@@ -197,10 +213,10 @@ export const OriginalRequestCard: React.FC<OriginalRequestCardProps> = ({
                   </span>
                   <span className="min-w-0 flex-1 whitespace-pre-wrap break-words px-2.5 py-0.5">
                     {renderLineSegments(
-                      originalText,
+                      safeText,
                       line,
                       spans,
-                      highlightedQuote,
+                      safeHighlight,
                       onSelectQuote
                     )}
                   </span>
@@ -211,33 +227,35 @@ export const OriginalRequestCard: React.FC<OriginalRequestCardProps> = ({
 
           {spans.length > 0 && onSelectQuote && (
             <QuoteMinimap
-              textLength={originalText.length}
+              textLength={safeText.length}
               spans={spans}
-              activeQuote={highlightedQuote}
+              activeQuote={safeHighlight}
               onSelectQuote={(q) => onSelectQuote(q, null)}
             />
           )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rule)] bg-[var(--surface-2)] px-3 py-2 font-mono text-[10px] text-[var(--muted-text)]">
-          <span>Click any finding, rewrite, conflict, or underlined span to trace evidence.</span>
-          <span>{originalText.length} chars</span>
+          <span>
+            Click any finding, rewrite, conflict, or underlined span to trace evidence.
+          </span>
+          <span>{safeText.length} chars</span>
         </div>
       </div>
 
-      {ruleHints.length > 0 && (
+      {safeHints.length > 0 && (
         <div className="panel">
           <div className="panel-header">
-            <span>02 // DETERMINISTIC PRE-CHECK SIGNALS ({ruleHints.length})</span>
+            <span>02 // DETERMINISTIC PRE-CHECK SIGNALS ({safeHints.length})</span>
           </div>
           <ul className="divide-y divide-[var(--rule)]">
-            {ruleHints.map((hint, idx) => (
+            {safeHints.map((hint, idx) => (
               <li
                 key={idx}
                 className="flex items-start gap-2 px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--text)]"
               >
                 <span className="shrink-0 font-semibold text-[#ffb454]">! RULE</span>
-                <span className="min-w-0 flex-1">{hint}</span>
+                <span className="min-w-0 flex-1">{safeStr(hint)}</span>
               </li>
             ))}
           </ul>

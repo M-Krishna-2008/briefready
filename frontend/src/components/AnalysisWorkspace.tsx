@@ -2,11 +2,19 @@ import React, { useRef, useState } from "react";
 import { FileCheck2, Loader2 } from "lucide-react";
 import { clsx } from "clsx";
 import type { AnalyzeResponse } from "../types";
+import {
+  normalizeStatus,
+  resolveImpactKey,
+  resolveLabelKey,
+  safeArray,
+  safeDiv,
+  safeStr,
+} from "../utils/evidenceMap";
 import { CategoryTreemap } from "./charts/CategoryTreemap";
 import { ImpactMatrix } from "./charts/ImpactMatrix";
 import { LabelCategoryHeatmap } from "./charts/LabelCategoryHeatmap";
 import { StackedBar } from "./charts/StackedBar";
-import { LABEL_META, LABEL_ORDER } from "./charts/chartColors";
+import { getLabelMeta, LABEL_ORDER } from "./charts/chartColors";
 import { ContradictionsTab } from "./ContradictionsTab";
 import { EvidenceLinkOverlay } from "./EvidenceLinkOverlay";
 import { FindingsTab } from "./FindingsTab";
@@ -15,6 +23,7 @@ import { LedgerTab } from "./LedgerTab";
 import { OriginalRequestCard } from "./OriginalRequestCard";
 import { ReadinessCard } from "./ReadinessCard";
 import { RewritesTab } from "./RewritesTab";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { MagneticButton } from "./ui/MagneticButton";
 
 export type AnalysisTabId =
@@ -58,52 +67,81 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
   const splitRef = useRef<HTMLDivElement | null>(null);
   const [selectedSourceKey, setSelectedSourceKey] = useState<string | null>(null);
 
-  const { analysis, readiness } = analysisData;
-  const totalFindings = analysis.findings.length;
-  const verifiedQuoteCount = analysis.findings.filter((f) =>
-    Boolean(f.source_quote && f.source_quote.trim())
+  const analysis = analysisData?.analysis ?? {
+    findings: [],
+    rewrites: [],
+    contradictions: [],
+    gaps: [],
+    clarification_points: [],
+    project_summary: "",
+  };
+  const readiness = analysisData?.readiness ?? {
+    score: 0,
+    band: "Not ready" as const,
+    missing: [],
+    unresolved_decisions: [],
+    risks: [],
+    explanation: "",
+  };
+
+  const findings = safeArray(analysis.findings);
+  const rewrites = safeArray(analysis.rewrites);
+  const contradictions = safeArray(analysis.contradictions);
+  const gaps = safeArray(analysis.gaps);
+  const clarificationPoints = safeArray(analysis.clarification_points);
+  const ruleHints = safeArray(analysisData?.rule_hints);
+  const originalText = safeStr(analysisData?.original_text);
+  const analysisId = safeStr(analysisData?.analysis_id, "session");
+  const summary = safeStr(analysis.project_summary, "Structured analysis overview");
+
+  const totalFindings = findings.length;
+  const verifiedQuoteCount = findings.filter((f) =>
+    Boolean(safeStr(f?.source_quote).trim())
   ).length;
-  const verifiedPct =
-    totalFindings > 0 ? Math.round((verifiedQuoteCount / totalFindings) * 100) : 0;
-  const pendingApprovals = analysis.findings.filter(
-    (f) => f.label === "SUGGESTED_CONFIRM" && f.status === "pending"
+  const verifiedPct = Math.round(safeDiv(verifiedQuoteCount, totalFindings) * 100);
+  const pendingApprovals = findings.filter(
+    (f) =>
+      resolveLabelKey(f?.label) === "SUGGESTED_CONFIRM" &&
+      normalizeStatus(f?.status) === "pending"
   ).length;
-  const activeConflicts = analysis.contradictions.filter((c) => !c.dismissed).length;
-  const highImpactCount = analysis.findings.filter(
-    (f) => f.impact === "high" && f.status !== "rejected"
+  const activeConflicts = contradictions.filter((c) => !c?.dismissed).length;
+  const highImpactCount = findings.filter(
+    (f) =>
+      resolveImpactKey(f?.impact) === "high" &&
+      normalizeStatus(f?.status) !== "rejected"
   ).length;
-  const downgradedCount = analysis.findings.filter((f) =>
-    Boolean(f.verification_note)
+  const downgradedCount = findings.filter((f) =>
+    Boolean(safeStr(f?.verification_note).trim())
   ).length;
 
-  const labelSegments = LABEL_ORDER.map((lbl) => ({
-    key: lbl,
-    label: LABEL_META[lbl].short,
-    count: analysis.findings.filter((f) => f.label === lbl).length,
-    color: LABEL_META[lbl].color,
-  }));
+  const labelSegments = LABEL_ORDER.map((lbl) => {
+    const meta = getLabelMeta(lbl);
+    return {
+      key: lbl,
+      label: meta.short,
+      count: findings.filter(
+        (f) => (resolveLabelKey(f?.label) ?? "UNKNOWN") === lbl
+      ).length,
+      color: meta.color,
+    };
+  });
 
   const handleSelectEvidence = (quote: string | null, sourceKey?: string | null) => {
     onSelectQuote(quote);
     setSelectedSourceKey(quote ? sourceKey ?? null : null);
   };
 
+  const ledgerCount = findings.filter((f) => {
+    const lbl = resolveLabelKey(f?.label);
+    return lbl === "ASSUMED" || lbl === "SUGGESTED_CONFIRM";
+  }).length;
+
   const tabs: Array<{ id: AnalysisTabId; label: string }> = [
-    { id: "findings", label: `FINDINGS (${analysis.findings.length})` },
-    { id: "rewrites", label: `REWRITES (${analysis.rewrites.length})` },
-    { id: "contradictions", label: `CONFLICTS (${analysis.contradictions.length})` },
-    {
-      id: "ledger",
-      label: `LEDGER (${
-        analysis.findings.filter(
-          (f) => f.label === "ASSUMED" || f.label === "SUGGESTED_CONFIRM"
-        ).length
-      })`,
-    },
-    {
-      id: "gaps",
-      label: `GAPS (${analysis.gaps.length + analysis.clarification_points.length})`,
-    },
+    { id: "findings", label: `FINDINGS (${findings.length})` },
+    { id: "rewrites", label: `REWRITES (${rewrites.length})` },
+    { id: "contradictions", label: `CONFLICTS (${contradictions.length})` },
+    { id: "ledger", label: `LEDGER (${ledgerCount})` },
+    { id: "gaps", label: `GAPS (${gaps.length + clarificationPoints.length})` },
   ];
 
   return (
@@ -116,21 +154,21 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
               00 // ANALYSIS WORKSPACE
             </h1>
             <span className="rounded-[2px] border border-[var(--rule)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--muted-text)]">
-              {analysisData.mock_used
+              {analysisData?.mock_used
                 ? "MODEL: MOCK"
-                : `MODEL: ${analysisData.model_used}`}
+                : `MODEL: ${safeStr(analysisData?.model_used, "UNKNOWN")}`}
             </span>
             <span className="rounded-[2px] border border-[var(--rule)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--muted-text)]">
-              ID: {analysisData.analysis_id}
+              ID: {analysisId}
             </span>
           </div>
           <p
             className={clsx(
               "mt-1.5 text-xs leading-relaxed text-[var(--muted-text)]",
-              analysis.project_summary.length > 140 ? "font-prose text-sm" : "font-mono"
+              summary.length > 140 ? "font-prose text-sm" : "font-mono"
             )}
           >
-            {analysis.project_summary}
+            {summary}
           </p>
         </div>
 
@@ -233,65 +271,79 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
       </section>
 
       {/* Row 2: ReadinessGauge + ScoreTrail + CoverageRing + Expandable Triage Lists */}
-      <ReadinessCard
-        readiness={readiness}
-        analysisId={analysisData.analysis_id}
-        originalText={analysisData.original_text}
-        analysis={analysis}
-      />
+      <ErrorBoundary panelName="01 // READINESS DIAGNOSTICS" resetKey={analysisId}>
+        <ReadinessCard
+          readiness={readiness}
+          analysisId={analysisId}
+          originalText={originalText}
+          analysis={analysis}
+        />
+      </ErrorBoundary>
 
       {/* Row 3: DISTRIBUTION (4 charts) */}
       <section aria-label="Distribution charts" className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <div className="panel">
-          <div className="panel-header">02 // LABEL DISTRIBUTION</div>
-          <div className="p-3">
-            <StackedBar
-              segments={labelSegments}
-              ariaLabel={`Findings by label: ${labelSegments.map((s) => `${s.label} ${s.count}`).join(", ")}`}
-              emptyText="No findings extracted."
-            />
+        <ErrorBoundary panelName="02 // LABEL DISTRIBUTION" resetKey={analysisId}>
+          <div className="panel">
+            <div className="panel-header">02 // LABEL DISTRIBUTION</div>
+            <div className="p-3">
+              <StackedBar
+                segments={labelSegments}
+                ariaLabel={`Findings by label: ${labelSegments.map((s) => `${s.label} ${s.count}`).join(", ")}`}
+                emptyText="No findings extracted."
+              />
+            </div>
           </div>
-        </div>
+        </ErrorBoundary>
 
-        <div className="panel">
-          <div className="panel-header">03 // CATEGORY TREEMAP</div>
-          <div className="p-3">
-            <CategoryTreemap findings={analysis.findings} />
+        <ErrorBoundary panelName="03 // CATEGORY TREEMAP" resetKey={analysisId}>
+          <div className="panel">
+            <div className="panel-header">03 // CATEGORY TREEMAP</div>
+            <div className="p-3">
+              <CategoryTreemap findings={findings} />
+            </div>
           </div>
-        </div>
+        </ErrorBoundary>
 
-        <div className="panel">
-          <div className="panel-header">04 // CATEGORY × LABEL</div>
-          <div className="p-3">
-            <LabelCategoryHeatmap findings={analysis.findings} />
+        <ErrorBoundary panelName="04 // CATEGORY × LABEL" resetKey={analysisId}>
+          <div className="panel">
+            <div className="panel-header">04 // CATEGORY × LABEL</div>
+            <div className="p-3">
+              <LabelCategoryHeatmap findings={findings} />
+            </div>
           </div>
-        </div>
+        </ErrorBoundary>
 
-        <div className="panel">
-          <div className="panel-header">05 // IMPACT MATRIX</div>
-          <div className="p-3">
-            <ImpactMatrix findings={analysis.findings} />
+        <ErrorBoundary panelName="05 // IMPACT MATRIX" resetKey={analysisId}>
+          <div className="panel">
+            <div className="panel-header">05 // IMPACT MATRIX</div>
+            <div className="p-3">
+              <ImpactMatrix findings={findings} />
+            </div>
           </div>
-        </div>
+        </ErrorBoundary>
       </section>
 
       {/* Row 4: Two columns + SVG Evidence Link Overlay */}
       <div ref={splitRef} className="relative grid gap-4 lg:grid-cols-12">
-        <EvidenceLinkOverlay
-          containerRef={splitRef}
-          selectedQuote={selectedQuote}
-          selectedSourceKey={selectedSourceKey}
-          activeTab={activeTab}
-        />
+        <ErrorBoundary panelName="EVIDENCE CONNECTOR" resetKey={`${analysisId}:${activeTab}`}>
+          <EvidenceLinkOverlay
+            containerRef={splitRef}
+            selectedQuote={selectedQuote}
+            selectedSourceKey={selectedSourceKey}
+            activeTab={activeTab}
+          />
+        </ErrorBoundary>
 
         <div className="min-w-0 lg:col-span-5">
-          <OriginalRequestCard
-            originalText={analysisData.original_text}
-            highlightedQuote={selectedQuote}
-            ruleHints={analysisData.rule_hints}
-            analysis={analysis}
-            onSelectQuote={handleSelectEvidence}
-          />
+          <ErrorBoundary panelName="01 // VERBATIM EVIDENCE" resetKey={analysisId}>
+            <OriginalRequestCard
+              originalText={originalText}
+              highlightedQuote={selectedQuote}
+              ruleHints={ruleHints}
+              analysis={analysis}
+              onSelectQuote={handleSelectEvidence}
+            />
+          </ErrorBoundary>
         </div>
 
         <div className="min-w-0 space-y-3 lg:col-span-7">
@@ -317,47 +369,52 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
             </div>
           </div>
 
-          {activeTab === "findings" && (
-            <FindingsTab
-              findings={analysis.findings}
-              selectedQuote={selectedQuote}
-              onSelectQuote={handleSelectEvidence}
-              onGoToLedger={() => onChangeTab("ledger")}
-            />
-          )}
+          <ErrorBoundary
+            panelName={`TAB // ${activeTab.toUpperCase()}`}
+            resetKey={`${analysisId}:${activeTab}`}
+          >
+            {activeTab === "findings" && (
+              <FindingsTab
+                findings={findings}
+                selectedQuote={selectedQuote}
+                onSelectQuote={handleSelectEvidence}
+                onGoToLedger={() => onChangeTab("ledger")}
+              />
+            )}
 
-          {activeTab === "rewrites" && (
-            <RewritesTab
-              rewrites={analysis.rewrites}
-              selectedQuote={selectedQuote}
-              onSelectQuote={handleSelectEvidence}
-            />
-          )}
+            {activeTab === "rewrites" && (
+              <RewritesTab
+                rewrites={rewrites}
+                selectedQuote={selectedQuote}
+                onSelectQuote={handleSelectEvidence}
+              />
+            )}
 
-          {activeTab === "contradictions" && (
-            <ContradictionsTab
-              contradictions={analysis.contradictions}
-              busyId={busyContradictionId}
-              selectedQuote={selectedQuote}
-              onToggleDismiss={onToggleContradiction}
-              onSelectQuote={handleSelectEvidence}
-            />
-          )}
+            {activeTab === "contradictions" && (
+              <ContradictionsTab
+                contradictions={contradictions}
+                busyId={busyContradictionId}
+                selectedQuote={selectedQuote}
+                onToggleDismiss={onToggleContradiction}
+                onSelectQuote={handleSelectEvidence}
+              />
+            )}
 
-          {activeTab === "ledger" && (
-            <LedgerTab
-              findings={analysis.findings}
-              busyId={busyFindingId}
-              onAction={onFindingAction}
-            />
-          )}
+            {activeTab === "ledger" && (
+              <LedgerTab
+                findings={findings}
+                busyId={busyFindingId}
+                onAction={onFindingAction}
+              />
+            )}
 
-          {activeTab === "gaps" && (
-            <GapsTab
-              gaps={analysis.gaps}
-              clarificationPoints={analysis.clarification_points}
-            />
-          )}
+            {activeTab === "gaps" && (
+              <GapsTab
+                gaps={gaps}
+                clarificationPoints={clarificationPoints}
+              />
+            )}
+          </ErrorBoundary>
         </div>
       </div>
     </div>

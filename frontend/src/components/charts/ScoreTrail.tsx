@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import type { ReadinessBand } from "../../types";
-import { BAND_COLOR } from "./chartColors";
+import { safeDiv, safeNum, safeStr } from "../../utils/evidenceMap";
+import { getBandColor } from "./chartColors";
 
 interface ScoreTrailProps {
   analysisId: string;
@@ -13,13 +14,14 @@ export const ScoreTrail: React.FC<ScoreTrailProps> = ({
   score,
   band,
 }) => {
-  const safeScore = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
+  const safeId = safeStr(analysisId, "session");
+  const safeScore = Math.max(0, Math.min(100, safeNum(score, 0)));
   const [points, setPoints] = useState<number[]>([safeScore]);
-  const [trackedId, setTrackedId] = useState<string>(analysisId);
+  const [trackedId, setTrackedId] = useState<string>(safeId);
 
   useEffect(() => {
-    if (analysisId !== trackedId) {
-      setTrackedId(analysisId);
+    if (safeId !== trackedId) {
+      setTrackedId(safeId);
       setPoints([safeScore]);
       return;
     }
@@ -28,7 +30,7 @@ export const ScoreTrail: React.FC<ScoreTrailProps> = ({
       if (prev[prev.length - 1] === safeScore) return prev;
       return [...prev, safeScore];
     });
-  }, [analysisId, safeScore, trackedId]);
+  }, [safeId, safeScore, trackedId]);
 
   const width = 220;
   const height = 64;
@@ -37,28 +39,33 @@ export const ScoreTrail: React.FC<ScoreTrailProps> = ({
   const innerW = width - padX * 2;
   const innerH = height - padY * 2;
 
-  const first = points[0] ?? safeScore;
-  const current = points[points.length - 1] ?? safeScore;
+  const first = safeNum(points[0], safeScore);
+  const current = safeNum(points[points.length - 1], safeScore);
   const delta = current - first;
-  const bandColor = BAND_COLOR[band];
+  const bandColor = getBandColor(band);
 
-  const coords = points.map((val, idx) => {
+  const coords = points.map((rawVal, idx) => {
+    const val = Math.max(0, Math.min(100, safeNum(rawVal, safeScore)));
     const x =
-      points.length === 1
+      points.length <= 1
         ? padX + innerW / 2
-        : padX + (idx / (points.length - 1)) * innerW;
+        : padX + safeDiv(idx, points.length - 1) * innerW;
     const y = padY + (1 - val / 100) * innerH;
     return { x, y, val };
   });
 
-  const polylinePoints = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  const polylinePoints = coords
+    .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+    .join(" ");
   const baselineY = padY + (1 - first / 100) * innerH;
   const cap70Y = padY + (1 - 70 / 100) * innerH;
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between font-mono text-[11px] tabular-nums">
-        <span className="text-[var(--muted-text)]">SESSION TRAIL ({points.length} PTS)</span>
+        <span className="text-[var(--muted-text)]">
+          SESSION TRAIL ({points.length} PTS)
+        </span>
         <span
           style={{
             color:
@@ -102,12 +109,12 @@ export const ScoreTrail: React.FC<ScoreTrailProps> = ({
           opacity="0.55"
         />
 
-        {coords.length === 1 ? (
+        {coords.length <= 1 ? (
           <line
             x1={padX}
-            y1={coords[0].y}
+            y1={coords[0]?.y ?? baselineY}
             x2={width - padX}
-            y2={coords[0].y}
+            y2={coords[0]?.y ?? baselineY}
             stroke={bandColor}
             strokeWidth="1.5"
             opacity="0.6"
@@ -132,7 +139,7 @@ export const ScoreTrail: React.FC<ScoreTrailProps> = ({
               stroke={bandColor}
               strokeWidth="1.5"
             />
-            <title>Step {i + 1}: {pt.val}/100</title>
+            <title>{`Step ${i + 1}: ${pt.val}/100`}</title>
           </g>
         ))}
 
@@ -143,7 +150,7 @@ export const ScoreTrail: React.FC<ScoreTrailProps> = ({
           fontSize="8"
           fontFamily="JetBrains Mono, monospace"
         >
-          INIT {first}
+          {`INIT ${first}`}
         </text>
         <text
           x={width - padX}
@@ -154,7 +161,7 @@ export const ScoreTrail: React.FC<ScoreTrailProps> = ({
           fontWeight="600"
           fontFamily="JetBrains Mono, monospace"
         >
-          NOW {current}
+          {`NOW ${current}`}
         </text>
       </svg>
     </div>

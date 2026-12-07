@@ -2,9 +2,17 @@ import React from "react";
 import { ArrowRight, Clock, FileCheck2 } from "lucide-react";
 import { clsx } from "clsx";
 import type { HistoryItem, ReadinessBand } from "../types";
-import { BAND_COLOR } from "./charts/chartColors";
+import {
+  resolveBandKey,
+  safeArray,
+  safeDiv,
+  safeNum,
+  safeStr,
+} from "../utils/evidenceMap";
+import { getBandColor } from "./charts/chartColors";
 import { ScoreHistoryBars } from "./charts/ScoreHistoryBars";
 import { StackedBar } from "./charts/StackedBar";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { MagneticButton } from "./ui/MagneticButton";
 
 interface HistoryPageProps {
@@ -21,6 +29,13 @@ const BAND_PILL: Record<ReadinessBand, string> = {
   "Almost ready": "border-[#5aa9ff]/50 bg-[#5aa9ff]/10 text-[#5aa9ff]",
   Ready: "border-[#3ddc84]/50 bg-[#3ddc84]/10 text-[#3ddc84]",
 };
+
+function getBandPillClass(band: unknown): string {
+  const key = resolveBandKey(band);
+  return key
+    ? BAND_PILL[key]
+    : "border-[var(--rule)] bg-[var(--surface-2)] text-[var(--muted-text)]";
+}
 
 const BAND_ORDER: ReadinessBand[] = [
   "Ready",
@@ -52,7 +67,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     );
   }
 
-  if (items.length === 0) {
+  const safeItems = safeArray(items);
+
+  if (safeItems.length === 0) {
     return (
       <div className="panel mx-auto max-w-xl border-dashed p-8 text-center">
         <Clock
@@ -77,16 +94,18 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     );
   }
 
-  const totalAnalyses = items.length;
-  const avgScore = Math.round(
-    items.reduce((sum, item) => sum + item.score, 0) / totalAnalyses
+  const totalAnalyses = safeItems.length;
+  const totalScoreSum = safeItems.reduce(
+    (sum, item) => sum + Math.max(0, Math.min(100, safeNum(item?.score, 0))),
+    0
   );
+  const avgScore = Math.round(safeDiv(totalScoreSum, totalAnalyses));
 
   const bandSegments = BAND_ORDER.map((band) => ({
     key: band,
     label: band.toUpperCase(),
-    count: items.filter((i) => i.band === band).length,
-    color: BAND_COLOR[band],
+    count: safeItems.filter((i) => resolveBandKey(i?.band) === band).length,
+    color: getBandColor(band),
   }));
 
   return (
@@ -142,10 +161,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             <span className="tabular-nums">{totalAnalyses} RECORDS</span>
           </div>
           <div className="p-3">
-            <StackedBar
-              segments={bandSegments}
-              ariaLabel={`Readiness band distribution across ${totalAnalyses} analyses`}
-            />
+            <ErrorBoundary panelName="READINESS BAND DISTRIBUTION">
+              <StackedBar
+                segments={bandSegments}
+                ariaLabel={`Readiness band distribution across ${totalAnalyses} analyses`}
+              />
+            </ErrorBoundary>
           </div>
         </div>
       </div>
@@ -157,14 +178,16 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           <span>CLICK BAR TO OPEN</span>
         </div>
         <div className="p-3">
-          <ScoreHistoryBars items={items} onOpenAnalysis={onOpenAnalysis} />
+          <ErrorBoundary panelName="READINESS TREND">
+            <ScoreHistoryBars items={safeItems} onOpenAnalysis={onOpenAnalysis} />
+          </ErrorBoundary>
         </div>
       </div>
 
       {/* Dense Table-Style Rows */}
       <section aria-label="Saved analyses table" className="panel">
         <div className="panel-header">
-          <span>03 // SAVED SESSION RECORDS ({items.length})</span>
+          <span>03 // SAVED SESSION RECORDS ({safeItems.length})</span>
         </div>
 
         <div className="divide-y divide-[var(--rule)]">
@@ -176,13 +199,15 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             <div className="text-right lg:col-span-3">ACTIONS</div>
           </div>
 
-          {items.map((item) => {
-            const score = Math.max(0, Math.min(100, item.score));
-            const barColor = BAND_COLOR[item.band];
+          {safeItems.map((item, idx) => {
+            const id = safeStr(item?.analysis_id, `hist_${idx}`);
+            const score = Math.max(0, Math.min(100, safeNum(item?.score, 0)));
+            const bandText = safeStr(item?.band, "Unknown");
+            const barColor = getBandColor(item?.band);
 
             return (
               <div
-                key={item.analysis_id}
+                key={id}
                 className="grid gap-3 bg-[var(--surface)] p-3 transition-colors hover:bg-[var(--surface-2)] lg:grid-cols-12 lg:items-center"
               >
                 {/* Score bar + Band tag */}
@@ -194,10 +219,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     <span
                       className={clsx(
                         "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
-                        BAND_PILL[item.band]
+                        getBandPillClass(item?.band)
                       )}
                     >
-                      {item.band}
+                      {bandText}
                     </span>
                   </div>
                   <div className="h-1.5 w-full border border-[var(--rule)] bg-[var(--bg)]">
@@ -213,22 +238,22 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
 
                 {/* Timestamp */}
                 <div className="font-mono text-[11px] tabular-nums text-[var(--muted-text)] lg:col-span-2">
-                  {new Date(item.created_at).toLocaleString()}
+                  {item?.created_at ? new Date(item.created_at).toLocaleString() : "—"}
                 </div>
 
                 {/* Summary + Preview */}
                 <div className="min-w-0 space-y-1 lg:col-span-5">
                   <p className="font-mono text-xs font-medium text-[var(--text)]">
-                    {item.project_summary}
+                    {safeStr(item?.project_summary)}
                   </p>
                   <p className="truncate font-mono text-[11px] text-[var(--muted-text)]">
-                    {item.original_text_preview}
+                    {safeStr(item?.original_text_preview)}
                   </p>
                 </div>
 
                 {/* Actions */}
                 <div className="flex flex-wrap items-center gap-2 lg:col-span-3 lg:justify-end">
-                  {item.brief_id && (
+                  {item?.brief_id && (
                     <MagneticButton
                       type="button"
                       variant="secondary"
@@ -245,7 +270,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                   )}
                   <MagneticButton
                     type="button"
-                    onClick={() => onOpenAnalysis(item.analysis_id)}
+                    onClick={() => onOpenAnalysis(id)}
                     className="px-3 py-1.5 text-[11px]"
                   >
                     OPEN ANALYSIS

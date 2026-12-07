@@ -1,6 +1,13 @@
 import React from "react";
 import type { Finding, FindingLabel } from "../../types";
-import { LABEL_META, LABEL_ORDER } from "./chartColors";
+import {
+  formatCategory,
+  resolveLabelKey,
+  safeArray,
+  safeDiv,
+  safeStr,
+} from "../../utils/evidenceMap";
+import { getLabelMeta, LABEL_ORDER } from "./chartColors";
 
 interface LabelCategoryHeatmapProps {
   findings: Finding[];
@@ -9,7 +16,9 @@ interface LabelCategoryHeatmapProps {
 export const LabelCategoryHeatmap: React.FC<LabelCategoryHeatmapProps> = ({
   findings,
 }) => {
-  if (findings.length === 0) {
+  const safeFindings = safeArray(findings);
+
+  if (safeFindings.length === 0) {
     return (
       <div
         aria-label="Label by category heatmap: no findings"
@@ -20,7 +29,14 @@ export const LabelCategoryHeatmap: React.FC<LabelCategoryHeatmapProps> = ({
     );
   }
 
-  const categories = Array.from(new Set(findings.map((f) => f.category))).sort();
+  const normalizedPairs = safeFindings.map((f) => ({
+    cat: safeStr(f?.category).trim() || "uncategorised",
+    lbl: resolveLabelKey(f?.label) ?? "UNKNOWN",
+  }));
+
+  const categories = Array.from(new Set(normalizedPairs.map((p) => p.cat))).sort(
+    (a, b) => a.localeCompare(b)
+  );
   const matrix = new Map<string, Record<FindingLabel, number>>();
   let maxVal = 1;
 
@@ -32,10 +48,11 @@ export const LabelCategoryHeatmap: React.FC<LabelCategoryHeatmapProps> = ({
       UNKNOWN: 0,
     });
   }
-  for (const f of findings) {
-    const row = matrix.get(f.category)!;
-    row[f.label] += 1;
-    if (row[f.label] > maxVal) maxVal = row[f.label];
+  for (const pair of normalizedPairs) {
+    const row = matrix.get(pair.cat);
+    if (!row) continue;
+    row[pair.lbl] += 1;
+    if (row[pair.lbl] > maxVal) maxVal = row[pair.lbl];
   }
 
   const labelColW = 128;
@@ -55,26 +72,28 @@ export const LabelCategoryHeatmap: React.FC<LabelCategoryHeatmapProps> = ({
       >
         {LABEL_ORDER.map((lbl, cIdx) => {
           const cx = labelColW + cIdx * cellW + cellW / 2;
+          const meta = getLabelMeta(lbl);
           return (
             <text
               key={lbl}
               x={cx}
               y={14}
               textAnchor="middle"
-              fill={LABEL_META[lbl].color}
+              fill={meta.color}
               fontSize="8"
               fontWeight="600"
               fontFamily="JetBrains Mono, monospace"
             >
-              {LABEL_META[lbl].short}
+              {meta.short}
             </text>
           );
         })}
 
         {categories.map((cat, rIdx) => {
           const y = headerH + rIdx * rowH;
-          const row = matrix.get(cat)!;
-          const catText = cat.replace(/_/g, " ");
+          const row = matrix.get(cat);
+          if (!row) return null;
+          const catText = formatCategory(cat);
           const displayCat =
             catText.length > 20 ? catText.slice(0, 19) + "…" : catText;
 
@@ -92,10 +111,11 @@ export const LabelCategoryHeatmap: React.FC<LabelCategoryHeatmapProps> = ({
               </text>
 
               {LABEL_ORDER.map((lbl, cIdx) => {
-                const count = row[lbl];
+                const count = row[lbl] ?? 0;
                 const x = labelColW + cIdx * cellW;
-                const intensity = count === 0 ? 0 : 0.12 + (count / maxVal) * 0.28;
-                const meta = LABEL_META[lbl];
+                const intensity =
+                  count === 0 ? 0 : 0.12 + safeDiv(count, maxVal) * 0.28;
+                const meta = getLabelMeta(lbl);
 
                 return (
                   <g key={lbl}>

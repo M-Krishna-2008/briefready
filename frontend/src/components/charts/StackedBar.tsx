@@ -1,4 +1,5 @@
 import React from "react";
+import { safeArray, safeDiv, safeNum, safeStr } from "../../utils/evidenceMap";
 
 export interface StackedSegment {
   key: string;
@@ -18,9 +19,16 @@ export const StackedBar: React.FC<StackedBarProps> = ({
   ariaLabel,
   emptyText = "No items",
 }) => {
-  const total = segments.reduce((acc, s) => acc + Math.max(0, s.count), 0);
+  const safeSegments = safeArray(segments).map((seg, idx) => ({
+    key: safeStr(seg?.key, `seg_${idx}`),
+    label: safeStr(seg?.label, "ITEM"),
+    count: Math.max(0, safeNum(seg?.count, 0)),
+    color: safeStr(seg?.color, "#83958b") || "#83958b",
+  }));
 
-  if (total === 0) {
+  const total = safeSegments.reduce((acc, s) => acc + s.count, 0);
+
+  if (!Number.isFinite(total) || total <= 0) {
     return (
       <div
         aria-label={ariaLabel}
@@ -44,13 +52,13 @@ export const StackedBar: React.FC<StackedBarProps> = ({
         role="img"
         aria-label={ariaLabel}
       >
-        {segments.map((seg) => {
-          const count = Math.max(0, seg.count);
-          if (count === 0) return null;
-          const segWidth = (count / total) * width;
+        {safeSegments.map((seg) => {
+          const count = seg.count;
+          if (count <= 0) return null;
+          const segWidth = safeDiv(count, total) * width;
           const x = cursor;
           cursor += segWidth;
-          const pct = Math.round((count / total) * 100);
+          const pct = Math.round(safeDiv(count, total) * 100);
           return (
             <rect
               key={seg.key}
@@ -68,8 +76,8 @@ export const StackedBar: React.FC<StackedBarProps> = ({
       </svg>
 
       <div className="grid grid-cols-1 gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums min-[420px]:grid-cols-2">
-        {segments.map((seg) => {
-          const pct = Math.round((Math.max(0, seg.count) / total) * 100);
+        {safeSegments.map((seg) => {
+          const pct = Math.round(safeDiv(seg.count, total) * 100);
           return (
             <div key={seg.key} className="flex items-center justify-between gap-1.5">
               <span className="flex min-w-0 items-center gap-1.5 truncate text-[var(--muted-text)]">

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { ReadinessBand } from "../../types";
-import { BAND_COLOR } from "./chartColors";
+import { resolveBandKey, safeNum, safeStr } from "../../utils/evidenceMap";
+import { getBandColor } from "./chartColors";
 
 interface ReadinessGaugeProps {
   score: number;
@@ -15,7 +16,8 @@ const SEGMENTS: Array<{ from: number; to: number; color: string; label: string }
 ];
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = (angleDeg * Math.PI) / 180;
+  const safeAng = Number.isFinite(angleDeg) ? angleDeg : 180;
+  const rad = (safeAng * Math.PI) / 180;
   return {
     x: cx + r * Math.cos(rad),
     y: cy + r * Math.sin(rad),
@@ -38,7 +40,7 @@ function describeArc(
 }
 
 export const ReadinessGauge: React.FC<ReadinessGaugeProps> = ({ score, band }) => {
-  const safeScore = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
+  const safeScore = Math.max(0, Math.min(100, safeNum(score, 0)));
   const [displayScore, setDisplayScore] = useState(safeScore);
   const prevScoreRef = useRef(safeScore);
 
@@ -53,7 +55,7 @@ export const ReadinessGauge: React.FC<ReadinessGaugeProps> = ({ score, band }) =
     }
 
     let rafId = 0;
-    const from = prevScoreRef.current;
+    const from = Number.isFinite(prevScoreRef.current) ? prevScoreRef.current : safeScore;
     const to = safeScore;
     const start = performance.now();
     const duration = 450;
@@ -77,9 +79,12 @@ export const ReadinessGauge: React.FC<ReadinessGaugeProps> = ({ score, band }) =
   const cx = 110;
   const cy = 104;
   const radius = 82;
-  const needleAngle = 180 + (displayScore / 100) * 180;
+  const shown = Number.isFinite(displayScore) ? displayScore : safeScore;
+  const needleAngle = 180 + (shown / 100) * 180;
   const needleTip = polarToCartesian(cx, cy, radius - 14, needleAngle);
-  const bandColor = BAND_COLOR[band];
+  const bandKey = resolveBandKey(band);
+  const bandColor = getBandColor(band);
+  const bandLabel = safeStr(band).trim() || "UNKNOWN";
 
   return (
     <div className="flex flex-col items-center">
@@ -87,7 +92,7 @@ export const ReadinessGauge: React.FC<ReadinessGaugeProps> = ({ score, band }) =
         viewBox="0 0 220 132"
         className="w-full max-w-[220px]"
         role="img"
-        aria-label={`Readiness score ${safeScore} out of 100, status ${band}`}
+        aria-label={`Readiness score ${safeScore} out of 100, status ${bandLabel}`}
       >
         {SEGMENTS.map((seg) => (
           <path
@@ -97,7 +102,7 @@ export const ReadinessGauge: React.FC<ReadinessGaugeProps> = ({ score, band }) =
             stroke={seg.color}
             strokeWidth="10"
             strokeLinecap="butt"
-            opacity={seg.label === band ? 1 : 0.24}
+            opacity={seg.label === bandKey ? 1 : 0.24}
           />
         ))}
 
@@ -158,7 +163,7 @@ export const ReadinessGauge: React.FC<ReadinessGaugeProps> = ({ score, band }) =
           fontWeight="700"
           fontFamily="JetBrains Mono, monospace"
         >
-          {displayScore}
+          {shown}
         </text>
         <text
           x={cx}
@@ -169,7 +174,7 @@ export const ReadinessGauge: React.FC<ReadinessGaugeProps> = ({ score, band }) =
           fontWeight="600"
           fontFamily="JetBrains Mono, monospace"
         >
-          {band.toUpperCase()} · {safeScore}/100
+          {`${bandLabel.toUpperCase()} · ${safeScore}/100`}
         </text>
       </svg>
     </div>

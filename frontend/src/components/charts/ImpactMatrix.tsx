@@ -1,6 +1,12 @@
 import React from "react";
 import type { Finding, ImpactLevel } from "../../types";
-import { IMPACT_COLOR, LABEL_META, LABEL_ORDER } from "./chartColors";
+import {
+  resolveImpactKey,
+  resolveLabelKey,
+  safeArray,
+  safeDiv,
+} from "../../utils/evidenceMap";
+import { getImpactColor, getLabelMeta, LABEL_ORDER } from "./chartColors";
 
 interface ImpactMatrixProps {
   findings: Finding[];
@@ -9,16 +15,30 @@ interface ImpactMatrixProps {
 const IMPACTS: ImpactLevel[] = ["low", "medium", "high"];
 
 export const ImpactMatrix: React.FC<ImpactMatrixProps> = ({ findings }) => {
+  const safeFindings = safeArray(findings);
   const counts: Record<string, Record<ImpactLevel, number>> = {};
   let maxCount = 1;
 
   for (const lbl of LABEL_ORDER) {
     counts[lbl] = { low: 0, medium: 0, high: 0 };
   }
-  for (const f of findings) {
-    counts[f.label][f.impact] += 1;
-    if (counts[f.label][f.impact] > maxCount) {
-      maxCount = counts[f.label][f.impact];
+
+  const totalsByImpact: Record<ImpactLevel, number> = {
+    low: 0,
+    medium: 0,
+    high: 0,
+  };
+
+  for (const f of safeFindings) {
+    const lbl = resolveLabelKey(f?.label) ?? "UNKNOWN";
+    const imp = resolveImpactKey(f?.impact) ?? "medium";
+    totalsByImpact[imp] += 1;
+    const bucket = counts[lbl];
+    if (bucket) {
+      bucket[imp] += 1;
+      if (bucket[imp] > maxCount) {
+        maxCount = bucket[imp];
+      }
     }
   }
 
@@ -30,15 +50,9 @@ export const ImpactMatrix: React.FC<ImpactMatrixProps> = ({ findings }) => {
   const padB = 28;
   const chartW = width - padL - padR;
   const chartH = height - padT - padB;
-  const groupW = chartW / LABEL_ORDER.length;
+  const groupW = safeDiv(chartW, LABEL_ORDER.length, chartW);
   const barW = 14;
   const barGap = 4;
-
-  const totalsByImpact: Record<ImpactLevel, number> = {
-    low: findings.filter((f) => f.impact === "low").length,
-    medium: findings.filter((f) => f.impact === "medium").length,
-    high: findings.filter((f) => f.impact === "high").length,
-  };
 
   return (
     <div className="space-y-2">
@@ -78,14 +92,16 @@ export const ImpactMatrix: React.FC<ImpactMatrixProps> = ({ findings }) => {
 
         {LABEL_ORDER.map((lbl, gIdx) => {
           const gx = padL + gIdx * groupW + (groupW - (barW * 3 + barGap * 2)) / 2;
-          const meta = LABEL_META[lbl];
+          const meta = getLabelMeta(lbl);
           return (
             <g key={lbl}>
               {IMPACTS.map((imp, bIdx) => {
-                const val = counts[lbl][imp];
-                const barH = findings.length === 0 ? 0 : (val / maxCount) * chartH;
+                const val = counts[lbl]?.[imp] ?? 0;
+                const barH =
+                  safeFindings.length === 0 ? 0 : safeDiv(val, maxCount) * chartH;
                 const bx = gx + bIdx * (barW + barGap);
                 const by = padT + chartH - barH;
+                const impColor = getImpactColor(imp);
                 return (
                   <g key={imp}>
                     {val > 0 && (
@@ -95,16 +111,14 @@ export const ImpactMatrix: React.FC<ImpactMatrixProps> = ({ findings }) => {
                           y={by}
                           width={barW}
                           height={Math.max(2, barH)}
-                          fill={IMPACT_COLOR[imp]}
+                          fill={impColor}
                           className="chart-bar-y"
                         />
                         <text
                           x={bx + barW / 2}
                           y={by - 4}
                           textAnchor="middle"
-                          fill={
-                            imp === "low" ? "var(--muted-text)" : IMPACT_COLOR[imp]
-                          }
+                          fill={imp === "low" ? "var(--muted-text)" : impColor}
                           fontSize="8.5"
                           fontWeight="600"
                           fontFamily="JetBrains Mono, monospace"
@@ -140,7 +154,7 @@ export const ImpactMatrix: React.FC<ImpactMatrixProps> = ({ findings }) => {
             <span
               aria-hidden="true"
               className="h-2 w-2"
-              style={{ backgroundColor: IMPACT_COLOR[imp] }}
+              style={{ backgroundColor: getImpactColor(imp) }}
             />
             {imp}: <span className="text-[var(--text)]">{totalsByImpact[imp]}</span>
           </span>

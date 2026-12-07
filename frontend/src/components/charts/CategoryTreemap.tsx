@@ -1,6 +1,13 @@
 import React from "react";
 import type { Finding, FindingLabel } from "../../types";
-import { LABEL_META, LABEL_ORDER } from "./chartColors";
+import {
+  formatCategory,
+  resolveLabelKey,
+  safeArray,
+  safeDiv,
+  safeStr,
+} from "../../utils/evidenceMap";
+import { getLabelMeta, LABEL_ORDER } from "./chartColors";
 
 interface CategoryTreemapProps {
   findings: Finding[];
@@ -31,22 +38,22 @@ function layoutTreemap(
     return [{ ...items[0], x, y, w, h }];
   }
 
-  const total = items.reduce((s, item) => s + item.count, 0);
-  if (total === 0) return [];
+  const total = items.reduce((s, item) => s + Math.max(0, item.count), 0);
+  if (!Number.isFinite(total) || total <= 0) return [];
 
   let acc = 0;
   let splitIdx = 1;
   const half = total / 2;
   for (let i = 0; i < items.length - 1; i++) {
-    acc += items[i].count;
+    acc += Math.max(0, items[i].count);
     splitIdx = i + 1;
     if (acc >= half) break;
   }
 
   const left = items.slice(0, splitIdx);
   const right = items.slice(splitIdx);
-  const leftSum = left.reduce((s, item) => s + item.count, 0);
-  const ratio = leftSum / total;
+  const leftSum = left.reduce((s, item) => s + Math.max(0, item.count), 0);
+  const ratio = Math.max(0, Math.min(1, safeDiv(leftSum, total, 0.5)));
 
   if (w >= h) {
     const lw = w * ratio;
@@ -64,7 +71,9 @@ function layoutTreemap(
 }
 
 export const CategoryTreemap: React.FC<CategoryTreemapProps> = ({ findings }) => {
-  if (findings.length === 0) {
+  const safeFindings = safeArray(findings);
+
+  if (safeFindings.length === 0) {
     return (
       <div
         aria-label="Category treemap: no findings"
@@ -75,30 +84,43 @@ export const CategoryTreemap: React.FC<CategoryTreemapProps> = ({ findings }) =>
     );
   }
 
-  const byCat = new Map<string, Record<FindingLabel, number>>();
-  for (const f of findings) {
-    const entry = byCat.get(f.category) ?? {
-      STATED: 0,
-      ASSUMED: 0,
-      SUGGESTED_CONFIRM: 0,
-      UNKNOWN: 0,
+  const byCat = new Map<
+    string,
+    { total: number; counts: Record<FindingLabel, number> }
+  >();
+
+  for (const f of safeFindings) {
+    const rawCat = safeStr(f?.category).trim() || "uncategorised";
+    const entry = byCat.get(rawCat) ?? {
+      total: 0,
+      counts: {
+        STATED: 0,
+        ASSUMED: 0,
+        SUGGESTED_CONFIRM: 0,
+        UNKNOWN: 0,
+      },
     };
-    entry[f.label] += 1;
-    byCat.set(f.category, entry);
+    entry.total += 1;
+    const lbl = resolveLabelKey(f?.label);
+    if (lbl) {
+      entry.counts[lbl] += 1;
+    } else {
+      entry.counts.UNKNOWN += 1;
+    }
+    byCat.set(rawCat, entry);
   }
 
   const nodes: CatNode[] = Array.from(byCat.entries())
-    .map(([category, counts]) => {
-      const total = LABEL_ORDER.reduce((sum, lbl) => sum + counts[lbl], 0);
-      let dominant: FindingLabel = "STATED";
+    .map(([category, data]) => {
+      let dominant: FindingLabel = "UNKNOWN";
       let best = -1;
       for (const lbl of LABEL_ORDER) {
-        if (counts[lbl] > best) {
-          best = counts[lbl];
+        if (data.counts[lbl] > best) {
+          best = data.counts[lbl];
           dominant = lbl;
         }
       }
-      return { category, count: total, dominant };
+      return { category, count: data.total, dominant };
     })
     .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
 
@@ -110,18 +132,19 @@ export const CategoryTreemap: React.FC<CategoryTreemapProps> = ({ findings }) =>
         viewBox="0 0 360 156"
         className="w-full border border-[var(--rule)] bg-[var(--bg)]"
         role="img"
-        aria-label={`Category treemap of ${findings.length} findings across ${nodes.length} categories`}
+        aria-label={`Category treemap of ${safeFindings.length} findings across ${nodes.length} categories`}
       >
         {rects.map((tile) => {
-          const meta = LABEL_META[tile.dominant];
-          const label = tile.category.replace(/_/g, " ");
+          const meta = getLabelMeta(tile.dominant);
+          const label = formatCategory(tile.category);
           const pad = 1.5;
           const rw = Math.max(0, tile.w - pad * 2);
           const rh = Math.max(0, tile.h - pad * 2);
           const showText = rw >= 38 && rh >= 24;
+          const maxCharsFit = Math.max(3, Math.floor(Math.max(0, rw - 8) / 5.6));
           const shortName =
-            label.length > Math.floor((rw - 8) / 5.6)
-              ? label.slice(0, Math.max(3, Math.floor((rw - 8) / 5.6) - 1)) + "…"
+            label.length > maxCharsFit
+              ? label.slice(0, Math.max(1, maxCharsFit - 1)) + "…"
               : label;
 
           return (

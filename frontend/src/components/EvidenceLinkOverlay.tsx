@@ -115,7 +115,19 @@ export const EvidenceLinkOverlay: React.FC<EvidenceLinkOverlayProps> = ({
     };
   }, [containerRef, selectedQuote, selectedSourceKey, activeTab]);
 
-  if (!coords) return null;
+  if (
+    !coords ||
+    !Number.isFinite(coords.x1) ||
+    !Number.isFinite(coords.y1) ||
+    !Number.isFinite(coords.x2) ||
+    !Number.isFinite(coords.y2) ||
+    !Number.isFinite(coords.width) ||
+    !Number.isFinite(coords.height) ||
+    coords.width <= 0 ||
+    coords.height <= 0
+  ) {
+    return null;
+  }
 
   const midX = coords.x1 + (coords.x2 - coords.x1) * 0.5;
   const d = `M ${coords.x1.toFixed(1)} ${coords.y1.toFixed(1)} L ${midX.toFixed(1)} ${coords.y1.toFixed(1)} L ${midX.toFixed(1)} ${coords.y2.toFixed(1)} L ${coords.x2.toFixed(1)} ${coords.y2.toFixed(1)}`;

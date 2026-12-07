@@ -2,7 +2,15 @@ import React, { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { clsx } from "clsx";
 import type { Finding, FindingLabel } from "../types";
-import { LABEL_COLOR_MAP, normalizeQuoteForSearch } from "../utils/evidenceMap";
+import {
+  getLabelColor,
+  normalizeQuoteForSearch,
+  normalizeStatus,
+  resolveImpactKey,
+  resolveLabelKey,
+  safeArray,
+  safeStr,
+} from "../utils/evidenceMap";
 import { CategoryChip, LabelBadge, SeverityChip } from "./ui/LabelBadge";
 
 interface FindingsTabProps {
@@ -27,11 +35,14 @@ export const FindingsTab: React.FC<FindingsTabProps> = ({
   onGoToLedger,
 }) => {
   const [filter, setFilter] = useState<"ALL" | FindingLabel>("ALL");
+  const safeFindings = safeArray(findings);
 
   const filtered =
     filter === "ALL"
-      ? findings
-      : findings.filter((item) => item.label === filter);
+      ? safeFindings
+      : safeFindings.filter(
+          (item) => (resolveLabelKey(item?.label) ?? "UNKNOWN") === filter
+        );
 
   return (
     <div className="space-y-3">
@@ -43,8 +54,10 @@ export const FindingsTab: React.FC<FindingsTabProps> = ({
         {FILTER_OPTIONS.map((opt) => {
           const count =
             opt.value === "ALL"
-              ? findings.length
-              : findings.filter((f) => f.label === opt.value).length;
+              ? safeFindings.length
+              : safeFindings.filter(
+                  (f) => (resolveLabelKey(f?.label) ?? "UNKNOWN") === opt.value
+                ).length;
           const active = filter === opt.value;
           return (
             <button
@@ -70,52 +83,63 @@ export const FindingsTab: React.FC<FindingsTabProps> = ({
         </div>
       ) : (
         <div className="space-y-2">
-          {filtered.map((finding) => {
-            const displayText = finding.user_edited_text || finding.text;
+          {filtered.map((finding, idx) => {
+            const id = safeStr(finding?.id, `f_${idx + 1}`);
+            const displayText =
+              safeStr(finding?.user_edited_text) || safeStr(finding?.text);
+            const rationale = safeStr(finding?.rationale);
+            const quote = safeStr(finding?.source_quote).trim()
+              ? safeStr(finding?.source_quote)
+              : null;
+            const verificationNote = safeStr(finding?.verification_note).trim()
+              ? safeStr(finding?.verification_note)
+              : null;
+            const status = normalizeStatus(finding?.status);
+            const resolvedLabel = resolveLabelKey(finding?.label);
+
+            const normSelected = normalizeQuoteForSearch(selectedQuote);
+            const normQuote = normalizeQuoteForSearch(quote);
             const isHighlighted =
-              Boolean(finding.source_quote) &&
-              Boolean(selectedQuote) &&
-              normalizeQuoteForSearch(selectedQuote!) ===
-                normalizeQuoteForSearch(finding.source_quote!);
-            const borderColor = LABEL_COLOR_MAP[finding.label];
+              Boolean(normQuote) &&
+              Boolean(normSelected) &&
+              normSelected === normQuote;
+            const borderColor = getLabelColor(finding?.label);
             const needsDecision =
-              finding.label === "SUGGESTED_CONFIRM" &&
-              finding.status === "pending";
+              resolvedLabel === "SUGGESTED_CONFIRM" && status === "pending";
 
             return (
               <div
-                key={finding.id}
-                data-finding-card={finding.id}
-                data-evidence-source={`finding:${finding.id}`}
+                key={id}
+                data-finding-card={id}
+                data-evidence-source={`finding:${id}`}
                 data-evidence-selected={isHighlighted ? "true" : undefined}
                 onClick={() =>
-                  finding.source_quote
+                  quote
                     ? onSelectQuote(
-                        isHighlighted ? null : finding.source_quote,
-                        isHighlighted ? null : `finding:${finding.id}`
+                        isHighlighted ? null : quote,
+                        isHighlighted ? null : `finding:${id}`
                       )
                     : undefined
                 }
                 style={{ borderLeft: `3px solid ${borderColor}` }}
                 className={clsx(
                   "panel p-3 transition-colors",
-                  finding.source_quote &&
-                    "cursor-pointer hover:border-[var(--muted)]",
+                  quote && "cursor-pointer hover:border-[var(--muted)]",
                   isHighlighted && "border-[var(--accent)] bg-[var(--surface-2)]",
-                  finding.status === "rejected" && "opacity-55"
+                  status === "rejected" && "opacity-55"
                 )}
               >
                 <div className="mb-2 flex flex-wrap items-center gap-1.5">
                   <LabelBadge
-                    label={finding.label}
-                    blocking={finding.impact === "high"}
+                    label={finding?.label}
+                    blocking={resolveImpactKey(finding?.impact) === "high"}
                   />
-                  <CategoryChip category={finding.category} />
-                  <SeverityChip level={finding.impact} />
+                  <CategoryChip category={finding?.category} />
+                  <SeverityChip level={finding?.impact} />
 
                   <div className="ml-auto flex items-center gap-2">
                     <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted-text)]">
-                      STATUS: {finding.status}
+                      STATUS: {status}
                     </span>
 
                     {needsDecision && onGoToLedger && (
@@ -138,27 +162,29 @@ export const FindingsTab: React.FC<FindingsTabProps> = ({
                   {displayText}
                 </p>
 
-                <p
-                  className={clsx(
-                    "mt-1.5 text-xs leading-relaxed text-[var(--muted-text)]",
-                    finding.rationale.length > 140 && "font-prose"
-                  )}
-                >
-                  {finding.rationale}
-                </p>
+                {rationale && (
+                  <p
+                    className={clsx(
+                      "mt-1.5 text-xs leading-relaxed text-[var(--muted-text)]",
+                      rationale.length > 140 && "font-prose"
+                    )}
+                  >
+                    {rationale}
+                  </p>
+                )}
 
-                {finding.source_quote && (
+                {quote && (
                   <div className="mt-2.5 flex items-start gap-2 border border-[#3ddc84]/35 bg-[#3ddc84]/5 px-2.5 py-1.5 font-mono text-[11px] text-[#3ddc84]">
                     <span className="shrink-0 font-semibold uppercase tracking-wider">
                       QUOTE:
                     </span>
-                    <span className="min-w-0 break-words">&ldquo;{finding.source_quote}&rdquo;</span>
+                    <span className="min-w-0 break-words">&ldquo;{quote}&rdquo;</span>
                   </div>
                 )}
 
-                {finding.verification_note && (
+                {verificationNote && (
                   <p className="mt-2 border-l-2 border-[#ffb454] pl-2 font-mono text-[11px] text-[#ffb454]">
-                    VERIFICATION: {finding.verification_note}
+                    VERIFICATION: {verificationNote}
                   </p>
                 )}
               </div>

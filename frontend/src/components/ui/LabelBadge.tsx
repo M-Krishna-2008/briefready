@@ -1,17 +1,22 @@
 import React from "react";
 import { clsx } from "clsx";
 import type { FindingLabel, ImpactLevel } from "../../types";
+import {
+  formatCategory,
+  resolveImpactKey,
+  resolveLabelKey,
+  safeStr,
+} from "../../utils/evidenceMap";
 
-const LABEL_CONFIG: Record<
-  FindingLabel,
-  {
-    text: string;
-    classes: string;
-    blockingClasses?: string;
-    square: string;
-    title: string;
-  }
-> = {
+interface LabelConfigEntry {
+  text: string;
+  classes: string;
+  blockingClasses?: string;
+  square: string;
+  title: string;
+}
+
+const LABEL_CONFIG: Record<FindingLabel, LabelConfigEntry> = {
   STATED: {
     text: "STATED",
     classes: "border-[#3ddc84]/50 bg-[#3ddc84]/10 text-[#3ddc84]",
@@ -39,13 +44,26 @@ const LABEL_CONFIG: Record<
   },
 };
 
+function getLabelConfig(label: unknown): LabelConfigEntry {
+  const key = resolveLabelKey(label);
+  if (key) return LABEL_CONFIG[key];
+  const raw = safeStr(label).trim().toUpperCase();
+  return {
+    text: raw || "UNKNOWN",
+    classes: "border-[#83958b]/50 bg-[#83958b]/10 text-[#83958b]",
+    square: "bg-[#83958b]",
+    title: "Unrecognized classification label",
+  };
+}
+
 export const LabelBadge: React.FC<{
   label: FindingLabel;
   blocking?: boolean;
   className?: string;
 }> = ({ label, blocking = false, className }) => {
-  const cfg = LABEL_CONFIG[label];
-  const unknownBlocking = label === "UNKNOWN" && blocking;
+  const key = resolveLabelKey(label);
+  const cfg = getLabelConfig(label);
+  const unknownBlocking = key === "UNKNOWN" && blocking;
 
   return (
     <span
@@ -80,11 +98,21 @@ const SEVERITY_CONFIG: Record<ImpactLevel, { text: string; classes: string }> = 
   },
 };
 
+function getSeverityConfig(level: unknown): { text: string; classes: string } {
+  const key = resolveImpactKey(level);
+  if (key) return SEVERITY_CONFIG[key];
+  const raw = safeStr(level).trim().toLowerCase();
+  return {
+    text: raw || "medium",
+    classes: "border-[#83958b]/50 bg-[#111a17] text-[#83958b]",
+  };
+}
+
 export const SeverityChip: React.FC<{
   level: ImpactLevel;
   className?: string;
 }> = ({ level, className }) => {
-  const cfg = SEVERITY_CONFIG[level];
+  const cfg = getSeverityConfig(level);
   return (
     <span
       className={clsx(
@@ -98,8 +126,10 @@ export const SeverityChip: React.FC<{
   );
 };
 
-export const CategoryChip: React.FC<{ category: string }> = ({ category }) => {
-  const label = category.replace(/_/g, " ");
+export const CategoryChip: React.FC<{ category: string | null | undefined }> = ({
+  category,
+}) => {
+  const label = formatCategory(category);
   return (
     <span className="inline-flex items-center rounded-[2px] border border-[var(--rule)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--muted-text)]">
       {label}

@@ -1,6 +1,13 @@
 import React from "react";
 import type { BriefSection } from "../../types";
-import { LABEL_META, LABEL_ORDER } from "./chartColors";
+import {
+  resolveLabelKey,
+  safeArray,
+  safeDiv,
+  safeNum,
+  safeStr,
+} from "../../utils/evidenceMap";
+import { getLabelMeta, LABEL_ORDER } from "./chartColors";
 
 interface SectionCompletenessProps {
   sections: BriefSection[];
@@ -11,9 +18,11 @@ export const SectionCompleteness: React.FC<SectionCompletenessProps> = ({
   sections,
   onSelectSection,
 }) => {
-  const maxItems = Math.max(1, ...sections.map((s) => s.items.length));
-  const emptyCount = sections.filter((s) => s.items.length === 0).length;
-  const totalItems = sections.reduce((sum, s) => sum + s.items.length, 0);
+  const safeSections = safeArray(sections);
+  const itemCounts = safeSections.map((s) => safeArray(s?.items).length);
+  const maxItems = Math.max(1, ...itemCounts);
+  const emptyCount = itemCounts.filter((c) => c === 0).length;
+  const totalItems = itemCounts.reduce((sum, c) => sum + c, 0);
 
   const width = 520;
   const height = 118;
@@ -23,14 +32,15 @@ export const SectionCompleteness: React.FC<SectionCompletenessProps> = ({
   const padB = 24;
   const chartW = width - padL - padR;
   const chartH = height - padT - padB;
-  const colW = sections.length > 0 ? chartW / sections.length : chartW;
+  const colW = safeSections.length > 0 ? safeDiv(chartW, safeSections.length, chartW) : chartW;
   const barW = Math.min(22, colW * 0.62);
 
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
         <span className="text-[var(--muted-text)]">
-          13 SECTIONS · <span className="text-[var(--text)]">{totalItems}</span> ITEMS
+          {safeSections.length} SECTIONS ·{" "}
+          <span className="text-[var(--text)]">{totalItems}</span> ITEMS
         </span>
         <span
           className={
@@ -46,10 +56,10 @@ export const SectionCompleteness: React.FC<SectionCompletenessProps> = ({
           viewBox={`0 0 ${width} ${height}`}
           className="w-full min-w-[420px] border border-[var(--rule)] bg-[var(--bg)]"
           role="img"
-          aria-label={`Section completeness across ${sections.length} brief sections: ${totalItems} total items, ${emptyCount} empty sections`}
+          aria-label={`Section completeness across ${safeSections.length} brief sections: ${totalItems} total items, ${emptyCount} empty sections`}
         >
           {[0, maxItems].map((val) => {
-            const y = padT + chartH * (1 - val / maxItems);
+            const y = padT + chartH * (1 - safeDiv(val, maxItems));
             return (
               <g key={val}>
                 <line
@@ -75,19 +85,22 @@ export const SectionCompleteness: React.FC<SectionCompletenessProps> = ({
             );
           })}
 
-          {sections.map((sec, idx) => {
-            const count = sec.items.length;
+          {safeSections.map((sec, idx) => {
+            const items = safeArray(sec?.items);
+            const count = items.length;
             const cx = padL + idx * colW + colW / 2;
             const bx = cx - barW / 2;
-            const secNum = String(sec.number).padStart(2, "0");
+            const secNum = String(safeNum(sec?.number, idx + 1)).padStart(2, "0");
+            const secKey = safeStr(sec?.key, `sec_${idx}`);
+            const secTitle = safeStr(sec?.title, "Section");
 
             let currentBottom = padT + chartH;
 
             return (
               <g
-                key={sec.key}
+                key={secKey}
                 className={onSelectSection ? "cursor-pointer" : undefined}
-                onClick={() => onSelectSection?.(sec.key)}
+                onClick={() => onSelectSection?.(secKey)}
               >
                 {count === 0 ? (
                   <>
@@ -116,9 +129,11 @@ export const SectionCompleteness: React.FC<SectionCompletenessProps> = ({
                 ) : (
                   <>
                     {LABEL_ORDER.map((lbl) => {
-                      const segCount = sec.items.filter((i) => i.label === lbl).length;
+                      const segCount = items.filter(
+                        (i) => (resolveLabelKey(i?.label) ?? "UNKNOWN") === lbl
+                      ).length;
                       if (segCount === 0) return null;
-                      const segH = (segCount / maxItems) * chartH;
+                      const segH = safeDiv(segCount, maxItems) * chartH;
                       currentBottom -= segH;
                       return (
                         <rect
@@ -127,7 +142,7 @@ export const SectionCompleteness: React.FC<SectionCompletenessProps> = ({
                           y={currentBottom}
                           width={barW}
                           height={segH}
-                          fill={LABEL_META[lbl].color}
+                          fill={getLabelMeta(lbl).color}
                           className="chart-bar-y"
                         />
                       );
@@ -156,7 +171,7 @@ export const SectionCompleteness: React.FC<SectionCompletenessProps> = ({
                 >
                   {secNum}
                 </text>
-                <title>{`${sec.number}. ${sec.title}: ${count} item(s)`}</title>
+                <title>{`${safeNum(sec?.number, idx + 1)}. ${secTitle}: ${count} item(s)`}</title>
               </g>
             );
           })}

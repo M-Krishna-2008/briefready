@@ -1,6 +1,10 @@
 import React from "react";
 import type { AnalysisResult } from "../../types";
-import { buildEvidenceSpans, computeQuoteCoverage } from "../../utils/evidenceMap";
+import {
+  buildEvidenceSpans,
+  computeQuoteCoverage,
+  safeNum,
+} from "../../utils/evidenceMap";
 
 interface CoverageRingProps {
   originalText: string;
@@ -12,11 +16,15 @@ export const CoverageRing: React.FC<CoverageRingProps> = ({
   analysis,
 }) => {
   const spans = buildEvidenceSpans(originalText, analysis);
-  const { coveredChars, totalChars, pct } = computeQuoteCoverage(originalText, spans);
+  const { coveredChars, totalChars, pct } = computeQuoteCoverage(
+    originalText,
+    spans
+  );
 
+  const safePct = Math.max(0, Math.min(100, safeNum(pct, 0)));
   const radius = 32;
   const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (pct / 100) * circumference;
+  const dashOffset = circumference - (safePct / 100) * circumference;
 
   return (
     <div className="flex flex-col items-center gap-1.5">
@@ -24,7 +32,7 @@ export const CoverageRing: React.FC<CoverageRingProps> = ({
         viewBox="0 0 88 88"
         className="h-20 w-20"
         role="img"
-        aria-label={`Source quote coverage: ${pct}% (${coveredChars} of ${totalChars} characters)`}
+        aria-label={`Source quote coverage: ${safePct}% (${coveredChars} of ${totalChars} characters)`}
       >
         <circle
           cx="44"
@@ -55,11 +63,13 @@ export const CoverageRing: React.FC<CoverageRingProps> = ({
           fontWeight="700"
           fontFamily="JetBrains Mono, monospace"
         >
-          {pct}%
+          {`${safePct}%`}
         </text>
       </svg>
       <div className="text-center font-mono text-[10px] tabular-nums text-[var(--muted-text)]">
-        <div className="uppercase tracking-wider text-[var(--text)]">QUOTE COVERAGE</div>
+        <div className="uppercase tracking-wider text-[var(--text)]">
+          QUOTE COVERAGE
+        </div>
         <div>
           {coveredChars}/{totalChars} CHARS
         </div>

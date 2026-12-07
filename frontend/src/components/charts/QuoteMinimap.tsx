@@ -1,5 +1,12 @@
 import React from "react";
-import type { EvidenceSpan } from "../../utils/evidenceMap";
+import {
+  normalizeQuoteForSearch,
+  safeArray,
+  safeDiv,
+  safeNum,
+  safeStr,
+  type EvidenceSpan,
+} from "../../utils/evidenceMap";
 
 interface QuoteMinimapProps {
   textLength: number;
@@ -15,7 +22,9 @@ export const QuoteMinimap: React.FC<QuoteMinimapProps> = ({
   onSelectQuote,
 }) => {
   const height = 220;
-  const safeLen = Math.max(1, textLength);
+  const safeLen = Math.max(1, safeNum(textLength, 1));
+  const safeSpans = safeArray(spans);
+  const normActive = normalizeQuoteForSearch(activeQuote);
 
   return (
     <div className="flex flex-col items-center gap-1">
@@ -26,30 +35,38 @@ export const QuoteMinimap: React.FC<QuoteMinimapProps> = ({
         viewBox={`0 0 24 ${height}`}
         className="h-[220px] w-6 shrink-0 border border-[var(--rule)] bg-[var(--bg)]"
         role="img"
-        aria-label={`Quote minimap showing ${spans.length} evidence spans across ${textLength} characters`}
+        aria-label={`Quote minimap showing ${safeSpans.length} evidence spans across ${safeNum(textLength, 0)} characters`}
       >
-        {spans.map((span) => {
-          const y = (span.start / safeLen) * height;
-          const h = Math.max(5, ((span.end - span.start) / safeLen) * height);
-          const isActive =
-            Boolean(activeQuote) &&
-            activeQuote?.trim().toLowerCase() === span.quote.trim().toLowerCase();
+        {safeSpans.map((span, idx) => {
+          const quote = safeStr(span?.quote);
+          if (!quote) return null;
+          const start = Math.max(0, Math.min(safeLen, safeNum(span?.start, 0)));
+          const end = Math.max(start, Math.min(safeLen, safeNum(span?.end, start)));
+          if (end <= start) return null;
+
+          const y = safeDiv(start, safeLen) * height;
+          const h = Math.max(5, safeDiv(end - start, safeLen) * height);
+          const normSpan = normalizeQuoteForSearch(quote);
+          const isActive = Boolean(normActive) && normActive === normSpan;
+          const color = safeStr(span?.color, "#83958b") || "#83958b";
+          const quotePreview =
+            quote.length > 140 ? quote.slice(0, 137) + "..." : quote;
 
           return (
             <rect
-              key={span.key}
+              key={safeStr(span?.key, `span_${idx}`)}
               x={isActive ? 2 : 5}
               y={Math.min(height - h, Math.max(0, y))}
               width={isActive ? 20 : 14}
               height={h}
-              fill={span.color}
+              fill={color}
               fillOpacity={isActive ? 1 : 0.65}
               stroke={isActive ? "#c8d3cc" : "none"}
               strokeWidth={isActive ? 1 : 0}
               className="cursor-pointer"
-              onClick={() => onSelectQuote(isActive ? null : span.quote)}
+              onClick={() => onSelectQuote(isActive ? null : quote)}
             >
-              <title>{`[${span.tag}] "${span.quote}"`}</title>
+              <title>{`[${safeStr(span?.tag, "EVIDENCE")}] "${quotePreview}"`}</title>
             </rect>
           );
         })}
